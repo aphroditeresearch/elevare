@@ -2962,13 +2962,14 @@ button.jm-box:hover { border-color: var(--red); }
   // recorder's controls, another window) the page shows the "Protected
   // content" screen and the video pauses, so a recording or delayed snip
   // captures the shield, not the lesson. Clicking into the video player
-  // itself doesn't count. Clicking back into the page brings it back.
+  // itself doesn't count. Clicking back into the page brings it back. Only on
+  // the video pages: the journal, news and the rest never black out.
   window.addEventListener('blur', function () {
     setTimeout(function () {
       var a = document.activeElement;
       if (a && a.tagName === 'IFRAME') return;
       if (pickerOpen) return;
-      if (ME && !ME.relaxed) shield(true);
+      if (ME && !ME.relaxed && TAB_KIND[route.tab]) shield(true);
     }, 0);
   });
   window.addEventListener('focus', function () {
@@ -2976,7 +2977,7 @@ button.jm-box:hover { border-color: var(--red); }
     setTimeout(function () { pickerOpen = false; }, 600);
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && ME && !pickerOpen) shield(true);
+    if (document.hidden && ME && !pickerOpen && TAB_KIND[route.tab]) shield(true);
   });
 
   // ---------- developer tools ----------
@@ -6982,6 +6983,8 @@ button.jm-box:hover { border-color: var(--red); }
     }
   }
   function needReady() {
+    // asked once per browser session: new tabs open straight to the page
+    if (/(?:^|; )lvr_in=1/.test(document.cookie)) return false;
     try { return sessionStorage.getItem('elevare.ready') !== '1'; } catch (e) { return true; }
   }
   function rdySound() {
@@ -6998,6 +7001,15 @@ button.jm-box:hover { border-color: var(--red); }
     rdySound();
     show('v-ready');
     window.scrollTo(0, 0);
+    // after the first time on this device, no clip or question: straight in
+    var been = false;
+    try { been = localStorage.getItem('elevare.entered') === '1'; } catch (e) {}
+    if (been) {
+      RDY.done = true;
+      try { sessionStorage.setItem('elevare.ready', '1'); } catch (e) {}
+      rdyIn(1300);
+      return;
+    }
     var c = sfxCtx();
     if (!v.getAttribute('src')) v.src = v.getAttribute('data-src');
     v.muted = !sfxOn();
@@ -7061,31 +7073,41 @@ button.jm-box:hover { border-color: var(--red); }
       RDY.t = setTimeout(next, wait);
     })();
   }
+  function rdyMark() {
+    document.cookie = 'lvr_in=1; path=/; SameSite=Lax' + (location.protocol === 'https:' ?
+      '; Secure' : '');
+  }
+  // black, L V R, then the site opens underneath while L V R dissolves
+  function rdyIn(hold) {
+    rdyMark();
+    var sec = $('v-ready');
+    setCls(sec, 'fin', true);
+    setTimeout(function () {
+      setCls(sec, 'leaving', true);
+      enter(RDY.d);
+      setCls($('v-app'), 'arrive', true);
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { setCls(sec, 'gone', true); });
+      });
+      setTimeout(function () {
+        setCls(sec, 'leaving', false); setCls(sec, 'gone', false);
+        setCls($('v-app'), 'arrive', false);
+      }, 1700);
+    }, hold);
+  }
   function rdyYes() {
     if (RDY.done) return;
     RDY.done = true;
     sfx('yes'); setCls($('sys-yes'), 'hit', true);
-    try { sessionStorage.setItem('elevare.ready', '1'); } catch (e) {}
+    try {
+      sessionStorage.setItem('elevare.ready', '1'); localStorage.setItem('elevare.entered', '1');
+    } catch (e) {}
     var y = $('rdy-v2'), fin = false;
     function inside() {
       if (fin) return;
       fin = true;
-      var sec = $('v-ready');
-      setCls(sec, 'fin', true);                       // black, then L V R
-      setTimeout(function () {
-        // the site opens underneath while L V R dissolves on top of it
-        setCls(sec, 'leaving', true);
-        setCls($('sys-yes'), 'hit', false);
-        enter(RDY.d);
-        setCls($('v-app'), 'arrive', true);
-        requestAnimationFrame(function () {
-          requestAnimationFrame(function () { setCls(sec, 'gone', true); });
-        });
-        setTimeout(function () {
-          setCls(sec, 'leaving', false); setCls(sec, 'gone', false);
-          setCls($('v-app'), 'arrive', false);
-        }, 1700);
-      }, 2800);
+      setCls($('sys-yes'), 'hit', false);
+      rdyIn(2800);
     }
     setTimeout(function () { setCls($('v-ready'), 'yes', true); }, 220);
     setTimeout(function () {
@@ -7178,7 +7200,11 @@ button.jm-box:hover { border-color: var(--red); }
     var calm = window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var seen = false;
-    try { seen = sessionStorage.getItem('elevare.intro') === '1'; } catch (e) {}
+    // the full intro plays the first time on a device; after that, the quick one
+    try {
+      seen = sessionStorage.getItem('elevare.intro') === '1' ||
+        localStorage.getItem('elevare.intro') === '1';
+    } catch (e) {}
     var snd = document.getElementById('vl-sound');
     var done = false, started = false, wait = 0, tried = false;
     var FADE = 1800;                     // same length as the picture's fade
@@ -7196,7 +7222,9 @@ button.jm-box:hover { border-color: var(--red); }
     function finish(natural) {
       if (done) return;
       done = true;
-      try { sessionStorage.setItem('elevare.intro', '1'); } catch (e) {}
+      try {
+        sessionStorage.setItem('elevare.intro', '1'); localStorage.setItem('elevare.intro', '1');
+      } catch (e) {}
       setCls(sec, 'vl-live', true);
       if (natural === true) {
         // the music fades away over what's left of the clip, as the picture
@@ -7651,13 +7679,6 @@ button.jm-box:hover { border-color: var(--red); }
   }
 
   function boot() {
-    if (!DEV && !tabMark(false)) {
-      // fresh tab or reopened site: end any old session first
-      api('POST', '/api/me', { action: 'logout' }, function () {
-        show('v-login');
-      });
-      return;
-    }
     api('GET', '/api/me', null, function (st, d) {
       if (st === 200 && d.user) return enter(d);
       if (st === 403 && d.error === 'mobile') { mobileWall(); return; }
