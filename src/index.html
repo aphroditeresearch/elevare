@@ -5777,8 +5777,13 @@ button.jm-box:hover { border-color: var(--red); }
         var m = { not_empty: 'Move or delete the items in this section first.',
           title: 'Add a title first.', section: 'Pick a section.',
           video_id: 'That isn\u2019t a VdoCipher video ID (32 letters and' +
-          ' numbers).', video_missing: 'VdoCipher has no video with that ID' +
-          ' in this account.', file: 'Pick a video file.',
+          ' numbers).', video_missing: 'VdoCipher has no video with that ID in the' +
+          ' account this site is connected to. Check it\u2019s the Video ID (not the' +
+          ' title or a folder ID) and that it\u2019s in the same account as the API key.',
+          vdo_auth: 'VdoCipher refused the site\u2019s API key. Check' +
+          ' VDOCIPHER_API_SECRET in Vercel.',
+          vdo_down: 'Couldn\u2019t reach VdoCipher just now. Try again in a minute.',
+          file: 'Pick a video file.',
           link: 'Links must start with https://', self: 'You can\u2019t' +
           ' block yourself.', uid: 'That doesn\u2019t look like a Discord ID.',
           format: 'That doesn\u2019t look like a subtitle file (.vtt or .srt).',
