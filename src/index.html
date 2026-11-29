@@ -7082,7 +7082,8 @@ button.jm-box:hover { border-color: var(--red); }
     }
   }
   function needReady() {
-    // asked once per browser session: new tabs open straight to the page
+    // asked each time the browser opens; new tabs and refreshes during that
+    // visit open straight to the page (lvr_in has no expiry: gone on close)
     if (/(?:^|; )lvr_in=1/.test(document.cookie)) return false;
     try { return sessionStorage.getItem('elevare.ready') !== '1'; } catch (e) { return true; }
   }
@@ -7100,15 +7101,8 @@ button.jm-box:hover { border-color: var(--red); }
     rdySound();
     show('v-ready');
     window.scrollTo(0, 0);
-    // after the first time on this device, no clip or question: straight in
-    var been = false;
-    try { been = localStorage.getItem('elevare.entered') === '1'; } catch (e) {}
-    if (been) {
-      RDY.done = true;
-      try { sessionStorage.setItem('elevare.ready', '1'); } catch (e) {}
-      rdyIn(1300);
-      return;
-    }
+    // every time the browser opens: the clip and the question (needReady
+    // skips this for the rest of the visit)
     var c = sfxCtx();
     if (!v.getAttribute('src')) v.src = v.getAttribute('data-src');
     v.muted = !sfxOn();
@@ -7199,7 +7193,7 @@ button.jm-box:hover { border-color: var(--red); }
     RDY.done = true;
     sfx('yes'); setCls($('sys-yes'), 'hit', true);
     try {
-      sessionStorage.setItem('elevare.ready', '1'); localStorage.setItem('elevare.entered', '1');
+      sessionStorage.setItem('elevare.ready', '1');
     } catch (e) {}
     var y = $('rdy-v2'), fin = false;
     function inside() {
@@ -7299,11 +7293,12 @@ button.jm-box:hover { border-color: var(--red); }
     var calm = window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var seen = false;
-    // the full intro plays the first time on a device; after that, the quick one
-    try {
-      seen = sessionStorage.getItem('elevare.intro') === '1' ||
-        localStorage.getItem('elevare.intro') === '1';
-    } catch (e) {}
+    // the full intro plays each time the browser opens; for the rest of that
+    // visit (refreshes, new tabs) the quick one. A cookie with no expiry ends
+    // when the browser closes.
+    seen = /(?:^|; )lvr_intro=1/.test(document.cookie);
+    try { localStorage.removeItem('elevare.intro'); localStorage.removeItem('elevare.entered'); }
+    catch (e) {}
     var snd = document.getElementById('vl-sound');
     var done = false, started = false, wait = 0, tried = false;
     var FADE = 1800;                     // same length as the picture's fade
@@ -7321,9 +7316,8 @@ button.jm-box:hover { border-color: var(--red); }
     function finish(natural) {
       if (done) return;
       done = true;
-      try {
-        sessionStorage.setItem('elevare.intro', '1'); localStorage.setItem('elevare.intro', '1');
-      } catch (e) {}
+      document.cookie = 'lvr_intro=1; path=/; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
       setCls(sec, 'vl-live', true);
       if (natural === true) {
         // the music fades away over what's left of the clip, as the picture
