@@ -713,6 +713,16 @@ function lectureOpen(c, id, done) {
 
 // Short viewer code (e.g. GV69DJ) unique to each member, for watermarks:
 // easy to read off a leaked clip, then look up in Admin > Members / Plays.
+// A short id for one sign-in (hidden in the page's marks). It's derived from
+// the private session id, so it can't be used to take over the session.
+function signinCode(sid) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const h = crypto.createHmac('sha256', env('SESSION_SECRET', '') + ':signin')
+    .update(String(sid)).digest();
+  let out = '';
+  for (let i = 0; i < 6; i++) out += A[h[i] % A.length];
+  return out;
+}
 function memberCode(uid) {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const h = crypto.createHmac('sha256', env('SESSION_SECRET', '') + ':code')
@@ -769,7 +779,7 @@ async function agreement(uid) {
 async function isUnlocked(uid) { return (await kv('SISMEMBER', K('unlocked'), uid)) === 1; }
 
 module.exports = {
-  posterOf, memberCode, isUnlocked, rulesOf, agreement, hist, createdAt, hostOk, adminOk,
+  posterOf, memberCode, signinCode, isUnlocked, rulesOf, agreement, hist, createdAt, hostOk, adminOk,
   netInfo, noteNet, toVtt, captionList, captionUpload, captionDelete,
   recordWatched, watchedEnough, healCompletions, vpnTrusted,
   lectureOrder, lectureOpen,

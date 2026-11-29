@@ -314,7 +314,11 @@ async function t(name, fn) {
   await t('watermark carries name, ID, playback session ID and time', async () => {
     const r = await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' });
     const ann = JSON.parse(mocks.otps[mocks.otps.length - 1].body.annotate);
-    assert.strictEqual(ann.length, 6);
+    assert.strictEqual(ann.length, 8);
+    // hidden layers: barely there, carrying code, Discord ID, session and full date
+    const hid = ann.filter(a => Number(a.alpha) <= 0.04);
+    assert.strictEqual(hid.length, 2);
+    assert.ok(hid[0].text.indexOf(MEMBER) > 0 && /\d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(hid[0].text));
     const ob = mocks.otps[mocks.otps.length - 1].body;
     assert.strictEqual(ob.userId, MEMBER);
     assert.strictEqual(ob.whitelisthref, 'localhost');
@@ -370,6 +374,28 @@ async function t(name, fn) {
     mocks.videos['a'.repeat(32)] = { status: 'ready', length: 321 };
     const r = await admin.req('POST', '/api/admin', { action: 'link-video', id: it.id, videoId: 'a'.repeat(32) });
     assert.strictEqual(r.status, 200); assert.strictEqual(r.data.item.status, 'ready');
+  });
+
+  await t('forensics: a code or id read off a leak traces back to the member', async () => {
+    const me = await member.req('GET', '/api/me');
+    const code = me.data.user.code, sic = me.data.user.sic;
+    assert.ok(/^[A-Z2-9]{6}$/.test(code) && /^P-[A-Z2-9]{6}$/.test(sic));
+    const byCode = await admin.req('POST', '/api/admin', { action: 'trace', q: code.toLowerCase() });
+    assert.strictEqual(byCode.status, 200, JSON.stringify(byCode.data));
+    assert.ok(byCode.data.members.some(m => m.uid === MEMBER));
+    const bySic = await admin.req('POST', '/api/admin', { action: 'trace', q: sic });
+    assert.ok(bySic.data.signins.length === 1 && bySic.data.signins[0].uid === MEMBER);
+    assert.ok(bySic.data.members.some(m => m.uid === MEMBER));
+    const none = await admin.req('POST', '/api/admin', { action: 'trace', q: 'ZZZZZZ' });
+    assert.strictEqual(none.data.members.length, 0);
+    // a play's watermark ID points at that exact play
+    const pl = await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' });
+    const bySid = await admin.req('POST', '/api/admin', { action: 'trace', q: pl.data.session });
+    assert.ok(bySid.data.play && bySid.data.play.sid === pl.data.session && bySid.data.play.uid === MEMBER);
+    const bare = await admin.req('POST', '/api/admin', { action: 'trace',
+      q: pl.data.session.slice(2).toLowerCase() });
+    assert.strictEqual(bare.data.play.sid, pl.data.session);
+    assert.strictEqual((await member.req('POST', '/api/admin', { action: 'trace', q: code })).status, 403);
   });
 
   await t('thumbnails are served to members without exposing the video id', async () => {

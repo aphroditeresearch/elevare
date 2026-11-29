@@ -359,6 +359,50 @@ module.exports = async function (req, res) {
       await L.kv('DEL', L.K('alerts'));
       return L.json(res, 200, { ok: true });
     }
+    // Forensics: a code or id read off a leak -> who, which sign-in, what they played
+    if (a === 'trace') {
+      let q = String(b.q || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 40);
+      if (/^[0-9A-F]{8}$/.test(q)) q = 'S-' + q;      // a watermark ID without its S-
+      if (q.length < 4) return L.json(res, 400, { error: 'trace' });
+      const out = { q: q, members: [], signins: [], plays: [] };
+      const uflat = (await L.kv('HGETALL', L.K('users'))) || [];
+      for (let i = 0; i + 1 < uflat.length; i += 2) {
+        const uid = uflat[i];
+        if (uid === q || L.memberCode(uid) === q.replace(/^@/, '')) {
+          let u = null; try { u = JSON.parse(uflat[i + 1]); } catch (e) { u = {}; }
+          out.members.push({ uid: uid, code: L.memberCode(uid), name: u.name || '',
+            username: u.username || '' });
+        }
+      }
+      if (/^P-/.test(q)) {
+        const v = await L.kv('HGET', L.K('sics'), q);
+        if (v) {
+          let x = null; try { x = JSON.parse(v); } catch (e) { x = null; }
+          if (x) {
+            out.signins.push(Object.assign({ sic: q }, x));
+            if (!out.members.some(m => m.uid === x.uid)) {
+              out.members.push({ uid: x.uid, code: L.memberCode(x.uid), name: x.name || '' });
+            }
+          }
+        }
+      }
+      const codes = out.members.map(m => m.code), uids = out.members.map(m => m.uid);
+      const plays = ((await L.kv('LRANGE', L.K('plays'), 0, 19999)) || []);
+      for (const raw of plays) {
+        let p = null; try { p = JSON.parse(raw); } catch (e) { p = null; }
+        if (!p) continue;
+        if (p.sid === q || uids.indexOf(p.uid) >= 0 || codes.indexOf(p.code) >= 0) {
+          out.plays.push(p);
+          if (p.sid === q && !out.play) out.play = p;
+          if (p.sid === q && !out.members.some(m => m.uid === p.uid)) {
+            out.members.push({ uid: p.uid, code: p.code || L.memberCode(p.uid), name: p.name });
+          }
+          if (out.plays.length >= 200) break;
+        }
+      }
+      return L.json(res, 200, out);
+    }
+
     if (a === 'block' || a === 'unblock') {
       const uid = str(b.uid, 32);
       if (!/^\d{5,25}$/.test(uid)) return L.json(res, 400, { error: 'uid' });

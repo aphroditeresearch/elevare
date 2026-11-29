@@ -80,13 +80,17 @@ module.exports = async function (req, res) {
     const rules = L.rulesOf(c);
     const ag = s.admin ? null : await L.agreement(s.uid);
     const agreed = !!s.admin || !!(ag && ag.v === rules.v);
+    // remember which sign-in carries this id (for tracing a leaked screenshot)
+    const sic = 'P-' + L.signinCode(s.sid);
+    await L.kv('HSETNX', L.K('sics'), sic, JSON.stringify({ uid: s.uid, name: s.name,
+      t: Date.now(), ip: L.ip(req), ua: String(req.headers['user-agent'] || '').slice(0, 160) }));
     L.json(res, 200, {
       user: {
         id: s.uid, name: s.name, username: s.username || '',
         avatar: s.avatar || null, gavatar: s.gavatar || null,
         banner: s.banner || null, accent: s.accent == null ? null : s.accent,
         guild: L.env('DISCORD_GUILD_ID'), joinedAt: s.joinedAt || null,
-        code: L.memberCode(s.uid)
+        code: L.memberCode(s.uid), sic: 'P-' + L.signinCode(s.sid)
       },
       announcement: c.announcement || null,
       tiers: L.tiers().map(t => t.name),

@@ -25,7 +25,10 @@ function subtle(code, handle, uid, psid, stamp, color) {
     ghost(code, 22, 0.36, 1200, 21000 + (n % 9) * 1000),
     ghost('@' + handle, 19, 0.34, 1200, 29000 + (n % 7) * 1000),
     ghost('S-' + psid + ' \u00b7 ' + stamp, 18, 0.32, 1500, 37000 + (n % 5) * 1000),
-    ghost(code, 20, 0.07, 30000, 1000)
+    ghost(code, 20, 0.07, 30000, 1000),
+    // hidden layers: too faint to notice, brought out by Admin > Forensics
+    ghost(code + ' ' + uid + ' S-' + psid + ' ' + stamp, 15, 0.035, 45000, 500),
+    at(code + ' S-' + psid, 330 + (n % 17) * 9, 200 + (n % 13) * 9, 13, 0.04)
   ];
 }
 
@@ -173,7 +176,7 @@ module.exports = async function (req, res) {
     const hex = grey.slice(2);
     const code = L.memberCode(s.uid);
     const handle = s.username || s.name;
-    const stamp = new Date().toISOString().slice(11, 16) + ' UTC';
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
     const mark = (text, color, size, alpha, interval) =>
       ({ type: 'rtext', text: text, color: color, size: String(size),
         alpha: String(alpha), interval: String(interval) });
@@ -197,7 +200,8 @@ module.exports = async function (req, res) {
         mark(code, grey, 26, 0.32, 9000),
         mark(code, blue, 40, 0.60, 6000),
         mark(handle, blue, 26, 0.65, 8000),
-        mark('S-' + psid + ' \u00b7 ' + stamp + ' \u00b7 ' + s.uid, grey, 16, 0.45, 10000)
+        mark('S-' + psid + ' \u00b7 ' + stamp + ' \u00b7 ' + s.uid, grey, 16, 0.45, 10000),
+        mark(code + ' ' + s.uid + ' S-' + psid + ' ' + stamp, grey, 15, 0.035, 45000)
       ] : subtle(code, handle, s.uid, psid, stamp, L.env('WATERMARK_COLOR') ? grey : '0x8A8A8A'))
     });
     await L.kv('SADD', L.K('seen:' + s.uid), it.id);

@@ -2219,6 +2219,28 @@ button.jm-box:hover { border-color: var(--red); }
   color: #dff0ff; font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .04em; }
 .po-strip img { transition: border-color .2s ease; }
 .po-strip img:hover { border-color: rgba(191, 226, 255, .5); }
+.pwh { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; display: none;
+  background-repeat: repeat; }
+/* admin forensics */
+.fx { display: grid; gap: 22px; margin-top: 26px; }
+.fx-box h3 { margin-top: 0; }
+.fx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+.fx-row .apo-note { flex: 1 1 260px; min-width: 0; }
+.fx-gain { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.fx-who { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.fx-who b { display: block; color: var(--ink); }
+.fx-who span { color: var(--muted); font-size: 13px; }
+.fx-line { margin: 6px 0; color: var(--soft); font-size: 13px; }
+.fx-play { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 14px; padding: 14px 16px;
+  border: 1px solid rgba(255, 140, 140, .4); background: rgba(255, 90, 100, .06); }
+.fx-play b { color: var(--ink); font: 600 17px "Chakra Petch", var(--sans); }
+.fx-play span { color: var(--soft); font-size: 13px; }
+.fx-play .fx-k { color: #ff9aa2; font: 600 12px "Chakra Petch", var(--sans);
+  letter-spacing: .14em; text-transform: uppercase; }
+.fx-play .fx-ua { color: var(--dim); font-size: 12px; }
+.fx-stage { border: 1px solid var(--line); background: #05070a; min-height: 120px;
+  display: flex; align-items: center; justify-content: center; overflow: auto; }
+.fx-cv { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
 /* the entrance: L V R lingers, then dissolves into the site */
 .rdy.leaving { display: flex !important; position: fixed; inset: 0; z-index: 300;
   transition: opacity 1.5s cubic-bezier(.4, 0, .2, 1); }
@@ -2642,6 +2664,7 @@ button.jm-box:hover { border-color: var(--red); }
           <button type="button" data-a="members">Members</button>
           <button type="button" data-a="payouts">Payouts</button>
           <button type="button" data-a="journals">Journals</button>
+          <button type="button" data-a="forensics">Forensics</button>
         </div>
       </div>
       <div id="adm-body"></div>
@@ -5831,6 +5854,7 @@ button.jm-box:hover { border-color: var(--red); }
     if (ADM.tab === 'plays') admPlays(host);
     if (ADM.tab === 'payouts') admPayouts(host);
     if (ADM.tab === 'journals') admJournals(host);
+    if (ADM.tab === 'forensics') admForensics(host);
   }
 
   function admContent(host) {
@@ -6641,7 +6665,7 @@ button.jm-box:hover { border-color: var(--red); }
       }
       var t = el('table', 'log');
       var hr = el('tr');
-      ['When', 'Session', 'Member', 'Video', 'Network'].forEach(function (x) {
+      ['When', 'Watermark ID', 'Member', 'Video', 'Network'].forEach(function (x) {
         hr.appendChild(el('th', null, x));
       });
       t.appendChild(hr);
@@ -7608,6 +7632,233 @@ button.jm-box:hover { border-color: var(--red); }
   window.addEventListener('scroll', pagemark, true);
   window.addEventListener('resize', pagemark);
   setInterval(pagemark, 800);
+
+  // ---------- hidden forensic layer ----------
+  // Over the whole screen (video included), far too faint to see: the member's
+  // code, this sign-in's id and the date and time. Any screenshot carries it;
+  // Admin > Forensics brings it out.
+  var PWH = null, pwhKey = '';
+  function pwhTile(text) {
+    var t = String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="270" height="150">' +
+      '<g font-family="Arial, sans-serif" font-size="11" font-weight="700"' +
+      ' fill="#ffffff" fill-opacity="0.016" transform="rotate(14 135 75)">' +
+      '<text x="6" y="48">' + t + '</text><text x="40" y="118">' + t + '</text></g>' +
+      '<g font-family="Arial, sans-serif" font-size="11" font-weight="700"' +
+      ' fill="#000000" fill-opacity="0.02" transform="rotate(14 135 75)">' +
+      '<text x="7" y="49">' + t + '</text><text x="41" y="119">' + t + '</text></g></svg>';
+    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  }
+  function hiddenmark() {
+    if (!PWH) {
+      PWH = document.createElement('div');
+      PWH.className = 'pwh'; PWH.setAttribute('data-lvr', '1');
+      PWH.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(PWH);
+    }
+    var on = ME && !DEMO && /\bon\b/.test(($('v-app') || {}).className || '');
+    PWH.style.display = on ? 'block' : 'none';
+    if (!on) return;
+    var now = new Date().toISOString();
+    // on a video page, the play's own watermark ID too
+    var play = TAB_KIND[route.tab] && SESS ? ' ' + SESS : '';
+    var text = (ME.user.code || '') + ' ' + (ME.user.sic || '') + play + ' ' +
+      now.slice(0, 10) + ' ' + now.slice(11, 16) + 'Z';
+    if (text !== pwhKey) { pwhKey = text; PWH.style.backgroundImage = pwhTile(text); }
+  }
+  setInterval(hiddenmark, 5000);
+
+  // ---------- admin: forensics ----------
+  var FX = { q: '', res: null, img: null, gain: 32, mode: 'pass' };
+  function fxReveal(cv, img, gain, mode) {
+    var W = img.naturalWidth, H = img.naturalHeight;
+    var max = 2400, k = Math.min(1, max / Math.max(W, H));
+    W = Math.round(W * k); H = Math.round(H * k);
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    g.drawImage(img, 0, 0, W, H);
+    var d = g.getImageData(0, 0, W, H), p = d.data, n = W * H;
+    var L = new Float32Array(n), i, x, y;
+    for (i = 0; i < n; i++) L[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+    var out = new Float32Array(n);
+    if (mode === 'levels') {
+      // stretch the darkest part of the image across the whole range
+      var hist = new Uint32Array(256);
+      for (i = 0; i < n; i++) hist[L[i] | 0]++;
+      var lo = 0, acc = 0;
+      while (lo < 255 && acc + hist[lo] < n * 0.01) acc += hist[lo++];
+      for (i = 0; i < n; i++) out[i] = (L[i] - lo) * gain / 4;
+    } else {
+      // high-pass: each pixel minus the average around it, amplified
+      var r = 7, S = new Float64Array((W + 1) * (H + 1));
+      for (y = 0; y < H; y++) {
+        var row = 0;
+        for (x = 0; x < W; x++) {
+          row += L[y * W + x];
+          S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row;
+        }
+      }
+      for (y = 0; y < H; y++) {
+        var y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+        for (x = 0; x < W; x++) {
+          var x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+          var sum = S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] +
+            S[y0 * (W + 1) + x0];
+          var mean = sum / ((y1 - y0) * (x1 - x0));
+          out[y * W + x] = 128 + (L[y * W + x] - mean) * gain;
+        }
+      }
+    }
+    for (i = 0; i < n; i++) {
+      var v = out[i] < 0 ? 0 : out[i] > 255 ? 255 : out[i];
+      p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = v; p[i * 4 + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+  }
+  function admForensics(host) {
+    var wrap = el('div', 'fx');
+    // 1. trace
+    var t = el('section', 'abox fx-box');
+    t.appendChild(el('h3', null, 'Trace a code'));
+    t.appendChild(el('p', 'note', 'Paste anything read off a leak. An S- watermark ID names' +
+      ' the exact play: who, which video, when and from where. A member code (6 letters and' +
+      ' numbers), a P- sign-in id or a Discord ID finds the member and everything they played.'));
+    var row = el('div', 'fx-row');
+    var q = el('input', 'apo-note'); q.type = 'text'; q.placeholder = 'e.g. K7QX2M or P-4HD9TA';
+    q.value = FX.q; q.setAttribute('aria-label', 'Code to trace');
+    var go = el('button', 'sb', 'Trace'); go.type = 'button';
+    row.appendChild(q); row.appendChild(go); t.appendChild(row);
+    var res = el('div', 'fx-res'); t.appendChild(res);
+    function drawRes() {
+      clear(res);
+      var d = FX.res;
+      if (!d) return;
+      if (!d.members.length && !d.plays.length) {
+        res.appendChild(el('p', 'note', 'Nothing matches ' + d.q + '.')); return;
+      }
+      // a play's watermark ID: exactly who was watching what, and when
+      if (d.play) {
+        var x = d.play, pc = el('div', 'fx-play');
+        pc.appendChild(el('span', 'fx-k', 'Watermark ' + x.sid));
+        pc.appendChild(el('b', null, (x.name || 'Unknown') + ' watched \u201c' +
+          (x.title || '') + '\u201d'));
+        pc.appendChild(el('span', null, fmtDate(x.t) + ' ' + new Date(x.t).toLocaleTimeString() +
+          '  \u00b7  ' + (x.ip || '?') + (x.city ? ', ' + x.city : '') +
+          (x.country ? ' ' + x.country : '') + '  \u00b7  member ' + x.uid +
+          (x.code ? ' (code ' + x.code + ')' : '')));
+        if (x.ua) pc.appendChild(el('span', 'fx-ua', x.ua));
+        res.appendChild(pc);
+      }
+      d.members.forEach(function (m) {
+        var c = el('div', 'fx-who');
+        var av = el('span', 'je-av'); paintAvatar(av, { uid: m.uid, name: m.name });
+        c.appendChild(av);
+        var tx = el('div');
+        tx.appendChild(el('b', null, m.name || 'Unknown'));
+        tx.appendChild(el('span', null, (m.username ? '@' + m.username + '  \u00b7  ' : '') +
+          m.uid + '  \u00b7  code ' + m.code));
+        c.appendChild(tx); res.appendChild(c);
+      });
+      d.signins.forEach(function (x) {
+        res.appendChild(el('p', 'fx-line', x.sic + ': signed in ' + fmtDate(x.t) + ' ' +
+          new Date(x.t).toLocaleTimeString() + ' from ' + (x.ip || '?') + '  \u00b7  ' +
+          (x.ua || '').slice(0, 90)));
+      });
+      if (d.plays.length) {
+        var tb = el('table', 'log');
+        var hr = el('tr');
+        ['When', 'Watermark ID', 'Video', 'Network'].forEach(function (h) {
+          hr.appendChild(el('th', null, h));
+        });
+        tb.appendChild(hr);
+        d.plays.slice(0, 60).forEach(function (x) {
+          var tr = el('tr');
+          tr.appendChild(el('td', 'dim', fmtDate(x.t) + ' ' + new Date(x.t).toLocaleTimeString()));
+          tr.appendChild(el('td', 'dim', x.sid || ''));
+          tr.appendChild(el('td', null, x.title || ''));
+          tr.appendChild(el('td', 'dim', (x.ip || '') + (x.city ? '  \u00b7  ' + x.city : '')));
+          tb.appendChild(tr);
+        });
+        res.appendChild(tb);
+      }
+    }
+    function trace() {
+      FX.q = q.value.trim();
+      if (FX.q.length < 4) return;
+      go.disabled = true;
+      admCall({ action: 'trace', q: FX.q }, function (d) {
+        go.disabled = false; FX.res = d; drawRes();
+      }, function () { go.disabled = false; });
+    }
+    go.addEventListener('click', trace);
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') trace(); });
+    drawRes();
+    wrap.appendChild(t);
+
+    // 2. reveal
+    var r = el('section', 'abox fx-box');
+    r.appendChild(el('h3', null, 'Reveal hidden marks'));
+    r.appendChild(el('p', 'note', 'Drop, paste or pick a leaked screenshot or video frame.' +
+      ' The hidden marks show up as faint repeated text with the member code, the P- sign-in' +
+      ' and the date. Videos carry an S- play session too. Trace what you read above.' +
+      ' The image stays on this computer.'));
+    var ctl = el('div', 'fx-row');
+    var pick = el('button', 'sb line', 'Choose image'); pick.type = 'button';
+    var file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    var mode = el('select', 'apo-note'); mode.setAttribute('aria-label', 'Method');
+    [['pass', 'Edges (best for screenshots)'], ['levels', 'Brighten darks']].forEach(function (o) {
+      var op = el('option', null, o[1]); op.value = o[0]; mode.appendChild(op);
+    });
+    mode.value = FX.mode;
+    var lab = el('label', 'fx-gain', 'Strength');
+    var gain = el('input'); gain.type = 'range'; gain.min = '4'; gain.max = '80';
+    gain.value = String(FX.gain); lab.appendChild(gain);
+    ctl.appendChild(pick); ctl.appendChild(file); ctl.appendChild(mode); ctl.appendChild(lab);
+    r.appendChild(ctl);
+    var stage = el('div', 'fx-stage');
+    stage.appendChild(el('p', 'note', 'No image yet.'));
+    r.appendChild(stage);
+    var cv = el('canvas', 'fx-cv');
+    function render() {
+      if (!FX.img) return;
+      clear(stage); stage.appendChild(cv);
+      fxReveal(cv, FX.img, Number(gain.value), mode.value);
+    }
+    function load(f) {
+      if (!f || !/^image\//.test(f.type)) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var im = new Image();
+        im.onload = function () { FX.img = im; render(); };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    }
+    pick.addEventListener('click', function () { file.value = ''; file.click(); });
+    file.addEventListener('change', function () { load(file.files[0]); });
+    gain.addEventListener('change', function () { FX.gain = Number(gain.value); render(); });
+    mode.addEventListener('change', function () { FX.mode = mode.value; render(); });
+    r.addEventListener('dragover', function (e) { e.preventDefault(); });
+    r.addEventListener('drop', function (e) {
+      if (e.dataTransfer && e.dataTransfer.files[0]) {
+        e.preventDefault(); load(e.dataTransfer.files[0]);
+      }
+    });
+    if (!FX.pasteHooked) {
+      FX.pasteHooked = true;
+      document.addEventListener('paste', function (e) {
+        if (route.tab !== 'admin' || ADM.tab !== 'forensics' || !e.clipboardData) return;
+        var it = Array.prototype.filter.call(e.clipboardData.items || [], function (x) {
+          return x.kind === 'file' && /^image\//.test(x.type);
+        })[0];
+        if (it) { e.preventDefault(); FX.loadPasted(it.getAsFile()); }
+      });
+    }
+    FX.loadPasted = load;
+    if (FX.img) render();
+    wrap.appendChild(r);
+    host.appendChild(wrap);
+  }
 
   // ---------- recorder extensions ----------
   // Screen-recorder extensions record the tab from inside Chrome, which DRM
