@@ -3220,6 +3220,7 @@ button.jm-box:hover { border-color: var(--red); }
     setCls($('p-payouts'), 'on', route.tab === 'payouts');
     setCls($('p-news'), 'on', route.tab === 'news');
     if (route.tab !== 'payouts') $('lb-modal').hidden = true;
+    hiddenmark();
     if (route.tab === 'news') renderNews();
     if (route.tab === 'payouts') renderBoard();
     if (route.tab === 'journal') renderJournal();
@@ -7639,9 +7640,11 @@ button.jm-box:hover { border-color: var(--red); }
   setInterval(pagemark, 800);
 
   // ---------- hidden forensic layer ----------
-  // Over the whole screen (video included), far too faint to see: the member's
-  // code, this sign-in's id and the date and time. Any screenshot carries it;
-  // Admin > Forensics brings it out.
+  // Over the page, far too faint to see: the member's code, this sign-in's id
+  // and the date and time. Any screenshot carries it; Admin > Forensics brings
+  // it out. Never on a video page: anything drawn over the player stops
+  // Chrome's protected path, and recordings would show the video instead of
+  // black. VdoCipher's own in-player marks cover video pages.
   var PWH = null, pwhKey = '';
   function pwhTile(text) {
     var t = String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
@@ -7655,19 +7658,19 @@ button.jm-box:hover { border-color: var(--red); }
     return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
   }
   function hiddenmark() {
+    if (!PWH) PWH = document.querySelector('.pwh');
     if (!PWH) {
       PWH = document.createElement('div');
       PWH.className = 'pwh'; PWH.setAttribute('data-lvr', '1');
       PWH.setAttribute('aria-hidden', 'true');
       document.body.appendChild(PWH);
     }
-    var on = ME && !DEMO && /\bon\b/.test(($('v-app') || {}).className || '');
+    var on = ME && !DEMO && !TAB_KIND[route.tab] &&
+      /\bon\b/.test(($('v-app') || {}).className || '');
     PWH.style.display = on ? 'block' : 'none';
     if (!on) return;
     var now = new Date().toISOString();
-    // on a video page, the play's own watermark ID too
-    var play = TAB_KIND[route.tab] && SESS ? ' ' + SESS : '';
-    var text = (ME.user.code || '') + ' ' + (ME.user.sic || '') + play + ' ' +
+    var text = (ME.user.code || '') + ' ' + (ME.user.sic || '') + ' ' +
       now.slice(0, 10) + ' ' + now.slice(11, 16) + 'Z';
     if (text !== pwhKey) { pwhKey = text; PWH.style.backgroundImage = pwhTile(text); }
   }
