@@ -366,9 +366,12 @@ async function t(name, fn) {
     const g = await admin.req('GET', '/api/admin');
     const it = g.data.content.items.find(x => x.status === 'empty');
     assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'link-video', id: it.id, videoId: 'nope' })).status, 400);
-    assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'link-video', id: it.id, videoId: 'f'.repeat(32) })).status, 400);
+    const miss = await admin.req('POST', '/api/admin', { action: 'link-video', id: it.id, videoId: 'f'.repeat(32) });
+    assert.strictEqual(miss.status, 400); assert.strictEqual(miss.data.error, 'video_missing');
     mocks.videos['a'.repeat(32)] = { status: 'ready', length: 321 };
-    const r = await admin.req('POST', '/api/admin', { action: 'link-video', id: it.id, videoId: 'a'.repeat(32) });
+    // pasted inside a dashboard link works too
+    const r = await admin.req('POST', '/api/admin', { action: 'link-video', id: it.id,
+      videoId: 'https://www.vdocipher.com/dashboard/video/' + 'A'.repeat(32) + '/edit' });
     assert.strictEqual(r.status, 200); assert.strictEqual(r.data.item.status, 'ready');
   });
 

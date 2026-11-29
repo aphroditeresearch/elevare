@@ -215,11 +215,19 @@ module.exports = async function (req, res) {
       // use a video that's already in the VdoCipher account
       const it = c.items.find(x => x.id === b.id);
       if (!it) return L.json(res, 404, { error: 'not_found' });
-      const vid = str(b.videoId, 64);
-      if (!/^[a-f0-9]{32}$/i.test(vid)) return L.json(res, 400, { error: 'video_id' });
+      // the ID on its own, or pasted inside a dashboard link or embed code
+      const found = String(b.videoId || '').slice(0, 4000).match(/(?:^|[^a-f0-9])([a-f0-9]{32})(?![a-f0-9])/i);
+      if (!found) return L.json(res, 400, { error: 'video_id' });
+      const vid = found[1].toLowerCase();
       let v;
       try { v = await L.vdo('GET', '/videos/' + encodeURIComponent(vid)); }
-      catch (e) { return L.json(res, 400, { error: 'video_missing' }); }
+      catch (e) {
+        // say which problem it is: not in this account, the API key, or VdoCipher itself
+        const why = e.status === 404 || e.status === 400 ? 'video_missing' :
+          e.status === 401 || e.status === 403 ? 'vdo_auth' : 'vdo_down';
+        console.error('link-video', vid, e.message);
+        return L.json(res, 400, { error: why });
+      }
       if (it.videoId && it.videoId !== vid && it.status === 'ready') it.prevVideoId = null;
       it.videoId = vid;
       const st = String(v.status || '').toLowerCase();
