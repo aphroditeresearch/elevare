@@ -66,6 +66,7 @@ img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 /* screenshots that open the viewer take clicks */
 .je-img, .jc-th img, .jlb img, .jgl img, .po-strip img, .po-part img, .lb-cert img, .apo-img {
   pointer-events: auto; cursor: zoom-in; }
+.lb-cert { cursor: zoom-in; }
 button { font-family: inherit; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
 [hidden] { display: none !important; }
@@ -1758,6 +1759,15 @@ button.jm-box:hover { border-color: var(--red); }
   background: #05080b; border: 1px solid var(--line2);
   box-shadow: 0 24px 60px -24px rgba(0, 0, 0, .9); transition: border-color .25s ease; }
 .jgl-fig img:hover { border-color: rgba(191, 226, 255, .45); }
+.jgl-foot { position: sticky; bottom: -34px; z-index: 2; display: flex; flex-wrap: wrap;
+  align-items: center; gap: 14px 22px; margin: 26px -34px -34px; padding: 16px 34px 18px;
+  background: rgba(8, 12, 17, .96); border-top: 1px solid var(--line); }
+.jgl-foot .apo-amt { font: 600 24px "Chakra Petch", var(--sans); color: #dff0ff; }
+.jgl-foot .jf-who { display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  color: var(--soft); font-size: 13px; }
+.jgl-foot .jf-who span:last-child { color: var(--dim); }
+.jgl-foot .apo-note { flex: 1 1 220px; min-width: 0; margin: 0; }
+.jgl-foot .apo-acts { display: flex; gap: 10px; margin: 0; }
 .jgl-fig figcaption { margin-top: 10px; color: var(--dim); font: 600 11px "Chakra Petch",
   var(--sans); letter-spacing: .1em; }
 
@@ -3567,14 +3577,18 @@ button.jm-box:hover { border-color: var(--red); }
   // Screenshot viewer: fits the screen; scroll or click to zoom (towards the
   // pointer), drag to move, arrows for the other screenshots in the entry.
   // open the pop-up on one image, with the others in the same group
-  function jLightIn(im, host) {
+  function jLightIn(im, host, o) {
     var all = Array.prototype.map.call(host.querySelectorAll('img'),
       function (x) { return x.getAttribute('src'); });
-    jGallery(im.getAttribute('src'), all);
+    jGallery(im.getAttribute('src'), all, o);
   }
   // Pop-up like the payout certificates: every screenshot big, one under the
   // other, opened at the one clicked. Click one to zoom in on it.
-  function jGallery(src, list) {
+  // o.caps: a caption per image; o.foot(close): a bar pinned under them
+  // (payout review puts the amount, note and Approve / Reject there).
+  function jGallery(src, list, o) {
+    o = o || {};
+    var caps = o.caps || [];
     list = (list || []).filter(function (x) { return !!x; });
     if (!list.length) list = [src];
     if (!list[0]) return;
@@ -3591,10 +3605,16 @@ button.jm-box:hover { border-color: var(--red); }
       im.title = 'Zoom in';
       im.addEventListener('click', function (e) { e.stopPropagation(); jLight(u, list); });
       f.appendChild(im);
-      if (list.length > 1) f.appendChild(el('figcaption', null, (i + 1) + ' / ' + list.length));
+      var cap = (list.length > 1 ? (i + 1) + ' / ' + list.length : '') +
+        (caps[i] ? (list.length > 1 ? '  \u00b7  ' : '') + caps[i] : '');
+      if (cap) f.appendChild(el('figcaption', null, cap));
       box.appendChild(f);
       return f;
     });
+    if (o.foot) {
+      var ft = o.foot(close);
+      if (ft) { setCls(ft, 'jgl-foot', true); box.appendChild(ft); }
+    }
     g.appendChild(box);
     function count() {
       n.textContent = list.length > 1 ? 'SCREENSHOT ' + (at + 1) + ' OF ' + list.length :
@@ -3621,7 +3641,9 @@ button.jm-box:hover { border-color: var(--red); }
     function key(e) {
       if (document.querySelector('.jlb')) return;     // the zoom view is on top
       var k = e.key;
+      var typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
       if (k === 'Escape') close();
+      else if (typing) return;
       else if (k === 'ArrowDown' || k === 'ArrowRight') goTo(at + 1, true);
       else if (k === 'ArrowUp' || k === 'ArrowLeft') goTo(at - 1, true);
       else return;
@@ -5289,7 +5311,6 @@ button.jm-box:hover { border-color: var(--red); }
               var card = el('figure', 'lb-cert');
               var im = el('img'); im.alt = f.name + ' payout certificate'; im.draggable = false;
               im.loading = 'lazy'; im.title = 'View full size';
-              im.addEventListener('click', function () { if (im.src) jLightIn(im, grid); });
               card.appendChild(im);
               var cap = el('figcaption');
               var amt = p.parts && p.parts[k] !== undefined ? p.parts[k] : p.amount;
@@ -5305,6 +5326,13 @@ button.jm-box:hover { border-color: var(--red); }
               right.appendChild(document.createTextNode(when));
               cap.appendChild(right);
               card.appendChild(cap);
+              // each certificate pops out on its own, big, with what it's for
+              card.addEventListener('click', function () {
+                var src = im.getAttribute('src');
+                if (!src) return;
+                jGallery(src, [src], { caps: [f.name + '  \u00b7  ' +
+                  money(amt, amt % 1 !== 0) + '  \u00b7  ' + when] });
+              });
               grid.appendChild(card);
               api('POST', '/api/payouts', { action: 'img', id: p.id, n: k }, function (s2, i2) {
                 if (s2 === 200 && i2.image) im.src = i2.image;
@@ -5337,12 +5365,35 @@ button.jm-box:hover { border-color: var(--red); }
         var c = el('div', 'apo');
         // every screenshot, with its own amount when there are several
         var gal = el('div', 'apo-gal');
+        var caps = [];
+        for (var ci = 0; ci < (p.n || 1); ci++) {
+          caps.push(p.parts && p.parts[ci] !== undefined ?
+            money(p.parts[ci], p.parts[ci] % 1 !== 0) : '');
+        }
+        // the enlarged view carries the details and Approve / Reject too
+        var big = { caps: caps, foot: function (close) {
+          var f = el('div');
+          f.appendChild(el('b', 'apo-amt', money(p.amount, p.amount % 1 !== 0)));
+          var who = el('div', 'jf-who');
+          who.appendChild(el('span', null, p.firm + '  \u00b7  paid ' + p.date));
+          who.appendChild(el('span', null, p.name + '  \u00b7  ' + p.uid));
+          f.appendChild(who);
+          var n2 = el('input', 'apo-note'); n2.type = 'text'; n2.maxLength = 200;
+          n2.placeholder = 'Note to the member (optional)'; n2.value = note.value;
+          n2.addEventListener('input', function () { note.value = n2.value; });
+          f.appendChild(n2);
+          var a2 = el('div', 'apo-acts');
+          a2.appendChild(btn('Approve', '', function () { review(true, close); }));
+          a2.appendChild(btn('Reject', 'red', function () { review(false, close); }));
+          f.appendChild(a2);
+          return f;
+        } };
         for (var gi = 0; gi < (p.n || 1); gi++) {
           (function (n) {
             var f = el('figure', 'apo-fig');
             var im = el('img', 'apo-img'); im.alt = 'Proof ' + (n + 1) + ' from ' + p.name;
             im.draggable = false; im.title = 'View full size';
-            im.addEventListener('click', function () { if (im.src) jLightIn(im, gal); });
+            im.addEventListener('click', function () { if (im.src) jLightIn(im, gal, big); });
             f.appendChild(im);
             if (p.parts && p.parts[n] !== undefined) {
               f.appendChild(el('figcaption', null, money(p.parts[n], p.parts[n] % 1 !== 0)));
@@ -5367,10 +5418,20 @@ button.jm-box:hover { border-color: var(--red); }
         note.placeholder = 'Note to the member (optional)';
         meta.appendChild(note);
         var acts = el('div', 'apo-acts');
-        function review(ok) {
+        function review(ok, close) {
           api('POST', '/api/payouts', { action: 'review', id: p.id, ok: ok,
-            note: note.value }, function (s2) { if (s2 === 200) admRender(); });
+            note: note.value }, function (s2) {
+            if (s2 !== 200) { toast('Couldn\u2019t save that. Please try again.'); return; }
+            if (close) close();
+            toast(ok ? 'Payout approved.' : 'Payout rejected.');
+            admRender();
+          });
         }
+        acts.appendChild(btn('Enlarge', 'line', function () {
+          var first = gal.querySelector('img');
+          if (first && first.getAttribute('src')) jLightIn(first, gal, big);
+          else toast('Still loading the screenshots.');
+        }));
         acts.appendChild(btn('Approve', '', function () { review(true); }));
         acts.appendChild(btn('Reject', 'red', function () { review(false); }));
         meta.appendChild(acts);
