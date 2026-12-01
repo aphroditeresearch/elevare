@@ -251,16 +251,23 @@ async function t(name, fn) {
   await t('completing too early (skipping ahead) is refused', async () => {
     const r = await member.req('POST', '/api/play', { action: 'complete', id: L1 });
     assert.strictEqual(r.status, 409); assert.strictEqual(r.data.error, 'too_soon');
-    assert.ok(r.data.wait > 400);
   });
-  await t('after enough watch time it completes and the next unlocks', async () => {
-    mocks.store.set('elevare:start:' + MEMBER + ':' + L1, String(Date.now() - 600000));
-    const r = await member.req('POST', '/api/play', { action: 'complete', id: L1 });
-    assert.strictEqual(r.status, 200); assert.ok(r.data.done.indexOf(L1) >= 0);
+  await t('only watching it through completes it (time open is not enough); the next unlocks', async () => {
+    mocks.store.set('elevare:start:' + MEMBER + ':' + L1, String(Date.now() - 6000000));
+    let r = await member.req('POST', '/api/play', { action: 'complete', id: L1 });
+    assert.strictEqual(r.status, 409); assert.strictEqual(r.data.error, 'too_soon');
+    // came back later: the player may seek only up to what was watched without gaps
+    await member.req('POST', '/api/play', { device: 'deviceBBBB', beat: true, id: L1, w: [0, 1, 2, 3, 5] });
+    const back = await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' });
+    assert.strictEqual(back.data.reach, 120, JSON.stringify(back.data.reach));
+    r = await member.req('POST', '/api/play', { action: 'complete', id: L1,
+      w: Array.from({ length: 18 }, (x, i) => i) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.data)); assert.ok(r.data.done.indexOf(L1) >= 0);
+    assert.strictEqual((await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' })).data.reach, null);
     assert.strictEqual((await member.req('POST', '/api/play', { id: L2, device: 'deviceBBBB' })).status, 200);
     assert.ok((await member.req('GET', '/api/me')).data.done.indexOf(L1) >= 0);
   });
-  await t('watching at 2x completes (80% of the parts watched); skipping ahead does not', async () => {
+  await t('watching at 2x completes (90% of the parts watched); skipping ahead does not', async () => {
     // L2 was just opened; at 2x a 10-minute lecture is done in 5 minutes
     let r = await member.req('POST', '/api/play', { action: 'complete', id: L2, w: [0, 1, 18, 19] });
     assert.strictEqual(r.data.error, 'too_soon');                    // skipped the middle

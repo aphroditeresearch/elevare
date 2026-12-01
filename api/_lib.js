@@ -659,8 +659,9 @@ function lectureOrder(c) {
 // A lecture is open if it's already completed or every earlier one is.
 // ---------- watch progress ----------
 // The player reports which 30-second parts of a lecture actually played
-// (any speed). A lecture completes when 80% of its parts were watched, so
-// 1.5x/2x viewers complete normally and skipping ahead doesn't count.
+// (any speed). A lecture completes when 90% of its parts were watched, so
+// 1.5x/2x viewers complete normally and skipping ahead doesn't count. The
+// player also refuses to jump past the furthest point watched.
 const PART = 30;
 async function recordWatched(uid, it, parts) {
   if (!it || !Array.isArray(parts) || !parts.length) return;
@@ -676,7 +677,16 @@ async function watchedEnough(uid, it) {
   if (!it || !(it.length > 0)) return false;
   const total = Math.ceil(it.length / PART);
   const have = Number(await kv('SCARD', K('wp:' + uid + ':' + it.id))) || 0;
-  return have >= Math.max(1, Math.ceil(total * 0.8));
+  return have >= Math.max(1, Math.ceil(total * 0.9));
+}
+// How far into a lecture the member has watched without gaps (seconds):
+// where the player lets them seek up to after coming back.
+async function watchedReach(uid, it) {
+  if (!it) return 0;
+  const have = new Set((await kv('SMEMBERS', K('wp:' + uid + ':' + it.id))) || []);
+  let n = 0;
+  while (have.has(String(n))) n++;
+  return n * PART;
 }
 // One-time repair (Nov 2026): members who finished lectures before watch
 // progress was tracked, mostly at 1.5x/2x, had completion rejected. Any
@@ -781,7 +791,7 @@ async function isUnlocked(uid) { return (await kv('SISMEMBER', K('unlocked'), ui
 module.exports = {
   posterOf, memberCode, signinCode, isUnlocked, rulesOf, agreement, hist, createdAt, hostOk, adminOk,
   netInfo, noteNet, toVtt, captionList, captionUpload, captionDelete,
-  recordWatched, watchedEnough, healCompletions, vpnTrusted,
+  recordWatched, watchedEnough, watchedReach, healCompletions, vpnTrusted,
   lectureOrder, lectureOpen,
   env, list, SITE_NAME, ACCENT, BRAND, DISCORD_API, configured, rid, sign, safeEq, ip, query,
   cookies, setCookie, json, redirect, readBody, sameOrigin, isChrome, guard,

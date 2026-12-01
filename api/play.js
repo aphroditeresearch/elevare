@@ -67,12 +67,17 @@ module.exports = async function (req, res) {
       const started = Number(await L.kv('GET', L.K('start:' + s.uid + ':' + it0.id)));
       if (!started) return L.json(res, 409, { error: 'not_started' });
       await L.recordWatched(s.uid, it0, b.w);
-      // done when 80% of it was actually watched (any speed), or, as before,
-      // when it has been open for most of its running time
-      const need = Math.max(60, Math.round((it0.length || 0) * 0.85)) * 1000;
-      const left = started + need - Date.now();
-      if (left > 0 && !free && !(await L.watchedEnough(s.uid, it0))) {
-        return L.json(res, 409, { error: 'too_soon', wait: Math.ceil(left / 1000) });
+      // done only when 90% of it actually played (any speed). Lectures with
+      // no known length fall back to having been open for most of it.
+      if (!free) {
+        if (it0.length > 0) {
+          if (!(await L.watchedEnough(s.uid, it0))) {
+            return L.json(res, 409, { error: 'too_soon' });
+          }
+        } else {
+          const left = started + 60000 - Date.now();
+          if (left > 0) return L.json(res, 409, { error: 'too_soon', wait: Math.ceil(left / 1000) });
+        }
       }
       await L.kv('SADD', dk0, it0.id);
       return L.json(res, 200, { ok: true, done: (await L.kv('SMEMBERS', dk0)) || [] });
@@ -284,8 +289,14 @@ module.exports = async function (req, res) {
       await L.kv('LTRIM', pk, 0, 19);
       await L.kv('EXPIRE', pk, 86400);
     }
+    // lectures not yet completed: how far the member may seek (watched so far)
+    let reach = null;
+    if (it.kind === 'lecture' && !s.admin && !(await L.isUnlocked(s.uid)) &&
+        !(((await L.kv('SMEMBERS', L.K('done:' + s.uid))) || []).indexOf(it.id) >= 0)) {
+      reach = await L.watchedReach(s.uid, it);
+    }
     L.json(res, 200, { otp: otp.otp, playbackInfo: otp.playbackInfo, session: 'S-' + psid,
-      wm: '#' + hex, code: code });
+      wm: '#' + hex, code: code, reach: reach });
   } catch (e) {
     console.error('play', e);
     L.json(res, 502, { error: 'player' });
