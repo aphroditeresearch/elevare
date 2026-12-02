@@ -2128,12 +2128,42 @@ button.jm-box:hover { border-color: var(--red); }
   border-color: rgba(143, 208, 255, .7); box-shadow: 0 0 40px -10px rgba(95, 195, 255, .6); }
   25% { opacity: 1; transform: none; } }
 .wt-ch { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.wt-av { flex: none; width: 36px; height: 36px; display: flex; align-items: center;
-  justify-content: center; background: #0f1c28; border: 1px solid rgba(143, 208, 255, .3);
-  color: #8fd0ff; font: 700 15px "Chakra Petch", var(--sans); }
+.tg-av { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%;
+  overflow: hidden; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1b4f7a, #0d2236); color: #cfe9ff;
+  font: 700 17px "Chakra Petch", var(--sans); box-shadow: 0 0 0 1px rgba(143, 208, 255, .25); }
+.tg-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; transition: opacity .3s ease; }
+.tg-av.pic img { opacity: 1; }
+.tg-av.sm { width: 34px; height: 34px; font-size: 13px; }
+.tg-av.lg { width: 76px; height: 76px; font-size: 28px;
+  box-shadow: 0 0 0 1px rgba(143, 208, 255, .35), 0 0 36px -8px rgba(95, 195, 255, .55); }
+.tg-ok { display: inline-flex; width: 17px; height: 17px; color: #5fc3ff; flex: none; }
+.tg-ok svg { width: 100%; height: 100%; }
+.wt-head { align-items: center; }
+.wt-chan { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.wt-cn { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--ink);
+  font: 700 30px "Chakra Petch", var(--sans); }
+.wt-cn .tg-ok { width: 22px; height: 22px; }
+.wt-cs { margin: 5px 0 0; color: var(--muted); font: 14px var(--sans); }
+.wt-hr { display: flex; align-items: center; gap: 12px; }
+.wt-hr .wt-open { display: inline-flex; align-items: center; height: 32px; padding: 0 13px;
+  background: none; border: 1px solid rgba(191, 226, 255, .22); color: #dff0ff;
+  font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .08em; text-transform: uppercase;
+  text-decoration: none; transition: border-color .2s, color .2s; }
+.wt-hr .wt-open:hover { background: none; border-color: rgba(191, 226, 255, .55); color: #fff; }
 .wt-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.wt-who b { color: var(--ink); font: 600 14px var(--sans); }
-.wt-who time { color: var(--dim); font: 12px var(--sans); }
+.wt-nm { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wt-nm b { color: var(--ink); font: 600 15px var(--sans); }
+.wt-by { color: var(--muted); font: 13px var(--sans); }
+.wt-sub2 { color: var(--dim); font: 12.5px var(--sans); }
+.wt-f { align-items: center; }
+.wt-info { display: flex; align-items: center; gap: 14px; margin-left: auto;
+  color: var(--dim); font: 12px var(--sans); }
+.wt-views { display: inline-flex; align-items: center; gap: 5px; }
+.wt-views svg { width: 15px; height: 15px; }
+.nt-i.k-telegram .tg-av { margin-top: 1px; }
+.tgp .tg-av { margin-top: 2px; }
 .wt-t { color: #dbe6ef; font: 15px/1.6 var(--sans); white-space: pre-wrap;
   overflow-wrap: anywhere; }
 .wt-t a { color: #9fd6ff; text-decoration: underline; text-underline-offset: 2px; }
@@ -2736,11 +2766,12 @@ button.jm-box:hover { border-color: var(--red); }
     <section class="pane" id="p-watcher">
       <div class="wt">
         <header class="wt-head">
-          <div>
-            <h1 class="nw-h">Watcher</h1>
-            <p class="nw-sub" id="wt-sub"></p>
+          <div class="wt-chan" id="wt-chan"></div>
+          <div class="wt-hr">
+            <span class="wt-live" id="wt-live"><i></i>Live</span>
+            <a class="sb line sm wt-open" id="wt-open" href="#" target="_blank"
+              rel="noopener noreferrer" hidden>Open channel</a>
           </div>
-          <span class="wt-live" id="wt-live"><i></i>Live</span>
         </header>
         <div class="wt-list" id="wt-list"></div>
         <button class="sb line wt-more" id="wt-more" type="button" hidden>Older posts</button>
@@ -5637,13 +5668,16 @@ button.jm-box:hover { border-color: var(--red); }
     if (!srcs[i]) { toast('Still loading that picture.'); return; }
     jGallery(srcs[i], srcs);
   }
+  var tgAvAsked = false;
   function tgItem(n) {
+    if (!tgAvAsked && !TGAV.v) {
+      tgAvAsked = true;
+      api('POST', '/api/telegram', { action: 'feed' }, function (st, d) {
+        if (st === 200 && d.source) { if (!WT.src) WT.src = d.source; tgAvatar(d.source.avatar); }
+      });
+    }
     var a = el('div', 'nt-i k-telegram' + (n.t > NT.seenAt ? ' new' : ''));
-    var ic = el('span', 'nt-ic');
-    ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
-      ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"' +
-      ' aria-hidden="true"><path d="' + NT_ICON.telegram + '"/></svg>';
-    a.appendChild(ic);
+    a.appendChild(tgAv(n.title, 'sm'));
     var w = el('div', 'nt-tg'), h = el('div', 'nt-tg-h');
     h.appendChild(el('b', null, n.title));
     if (n.by) h.appendChild(el('i', null, n.by));
@@ -5696,6 +5730,39 @@ button.jm-box:hover { border-color: var(--red); }
     a.appendChild(w);
     return a;
   }
+  // the channel's own picture (copied to our server), loaded once
+  var TGAV = { v: '', src: '', wait: [] };
+  function tgAvatar(v) {
+    if (!v || TGAV.v === v) return;
+    TGAV.v = v;
+    api('POST', '/api/telegram', { action: 'avatar' }, function (st, d) {
+      if (st !== 200 || !d.image) return;
+      TGAV.src = d.image;
+      TGAV.wait.forEach(function (n) { n.src = d.image; setCls(n.parentNode, 'pic', true); });
+      TGAV.wait = [];
+    });
+  }
+  // round picture with the first letter underneath until it loads
+  function tgAv(title, cls) {
+    var w = el('span', 'tg-av' + (cls ? ' ' + cls : ''));
+    w.appendChild(el('b', null, String(title || 'T').charAt(0).toUpperCase()));
+    var im = el('img'); im.alt = ''; im.draggable = false; w.appendChild(im);
+    if (TGAV.src) { im.src = TGAV.src; setCls(w, 'pic', true); } else TGAV.wait.push(im);
+    return w;
+  }
+  function tgBadge() {
+    var b = el('span', 'tg-ok'); b.title = 'Verified on Telegram';
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor"' +
+      ' d="M12 1.5l2.6 1.9 3.2-.2 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.2L12' +
+      ' 22.5l-2.6-1.9-3.2.2-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.2z"/><path' +
+      ' d="M8 12.3l2.7 2.7L16.2 9.5" fill="none" stroke="#071018" stroke-width="2.2"' +
+      ' stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return b;
+  }
+  var EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22' +
+    ' 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor"' +
+    ' stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/></svg>';
+
   // ---------- the Watcher tab: the whole Telegram feed, live ----------
   var WT = { posts: [], next: null, busy: false, src: null, seen: {}, first: true };
   function wtDay(t) {
@@ -5708,14 +5775,17 @@ button.jm-box:hover { border-color: var(--red); }
   }
   function wtCard(p, fresh) {
     var c = el('article', 'wt-c' + (fresh ? ' fresh' : ''));
+    var src = WT.src || {};
     var h = el('header', 'wt-ch');
-    h.appendChild(el('span', 'wt-av', (p.title || 'T').charAt(0).toUpperCase()));
+    h.appendChild(tgAv(p.title));
     var who = el('div', 'wt-who');
-    who.appendChild(el('b', null, p.title + (p.by ? '  \u00b7  ' + p.by : '')));
-    var tm = el('time', null, new Date(p.t).toLocaleTimeString([], { hour: 'numeric',
-      minute: '2-digit' }) + '  \u00b7  ' + jAgo(p.t));
-    tm.setAttribute('datetime', new Date(p.t).toISOString());
-    who.appendChild(tm);
+    var nm = el('div', 'wt-nm'); nm.appendChild(el('b', null, p.title));
+    if (src.verified) nm.appendChild(tgBadge());
+    if (p.by) nm.appendChild(el('span', 'wt-by', p.by));
+    who.appendChild(nm);
+    var sub = el('span', 'wt-sub2', (src.handle ? '@' + src.handle + '  \u00b7  ' : '') +
+      jAgo(p.t));
+    who.appendChild(sub);
     h.appendChild(who);
     c.appendChild(h);
     if (p.body) { var t = el('div', 'wt-t'); tgText(t, p.body); c.appendChild(t); }
@@ -5734,6 +5804,18 @@ button.jm-box:hover { border-color: var(--red); }
       var a = el('a', null, 'Open in Telegram'); a.href = p.url;
       a.target = '_blank'; a.rel = 'noopener noreferrer'; f.appendChild(a);
     }
+    var info = el('span', 'wt-info');
+    if (p.views) {
+      var vw = el('span', 'wt-views'); vw.innerHTML = EYE;
+      vw.appendChild(document.createTextNode(p.views)); info.appendChild(vw);
+    }
+    if (p.edited) info.appendChild(el('span', null, 'edited'));
+    var tm = el('time', null, new Date(p.t).toLocaleTimeString([], { hour: 'numeric',
+      minute: '2-digit' }));
+    tm.setAttribute('datetime', new Date(p.t).toISOString());
+    tm.title = new Date(p.t).toLocaleString();
+    info.appendChild(tm);
+    f.appendChild(info);
     if (ME.isAdmin) {
       var del = el('button', 'wt-del', 'Remove from site'); del.type = 'button';
       del.addEventListener('click', function () {
@@ -5750,8 +5832,24 @@ button.jm-box:hover { border-color: var(--red); }
   }
   function wtDraw(freshIds) {
     var host = $('wt-list'); clear(host);
-    $('wt-sub').textContent = WT.src ? 'Live from ' + WT.src.name +
-      '  \u00b7  new posts appear here on their own' : '';
+    var src = WT.src, ch = $('wt-chan'); clear(ch);
+    if (src) {
+      tgAvatar(src.avatar);
+      ch.appendChild(tgAv(src.name, 'lg'));
+      var cw = el('div', 'wt-cw'), nm = el('h1', 'wt-cn');
+      nm.appendChild(document.createTextNode(src.name));
+      if (src.verified) nm.appendChild(tgBadge());
+      cw.appendChild(nm);
+      cw.appendChild(el('p', 'wt-cs', [src.handle ? '@' + src.handle : '',
+        src.subs ? src.subs + ' subscribers' : '', 'Live on ' + 'Telegram']
+        .filter(Boolean).join('  \u00b7  ')));
+      ch.appendChild(cw);
+      $('wt-open').hidden = !src.url; if (src.url) $('wt-open').href = src.url;
+    } else {
+      ch.appendChild(el('h1', 'nw-h', 'Watcher'));
+      $('wt-open').hidden = true;
+    }
+    WT.posts.sort(function (a, b) { return (b.t - a.t) || (b.id - a.id); });
     if (!WT.posts.length) {
       host.appendChild(el('p', 'wt-empty', WT.src ? 'No posts yet.' :
         'The live feed isn\u2019t switched on yet.'));
@@ -5818,6 +5916,7 @@ button.jm-box:hover { border-color: var(--red); }
     if (TGP && TGP.parentNode) TGP.parentNode.removeChild(TGP);
     var c = el('div', 'tgp'); c.setAttribute('data-lvr', '1');
     c.setAttribute('role', 'status');
+    c.appendChild(tgAv(n.title, 'sm'));
     var tx = el('div', 'tgp-tx');
     var k = el('span', 'tgp-k'); k.appendChild(el('i')); k.appendChild(
       document.createTextNode('LIVE  \u00b7  ' + n.title.toUpperCase()));

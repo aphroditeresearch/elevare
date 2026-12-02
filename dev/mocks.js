@@ -219,14 +219,22 @@ function tgMsg(base, x) {
     ' class="tgme_widget_message_owner_name" href="https://t.me/WatcherGuru"><span dir="auto">Watcher' +
     ' Guru</span></a></div> ' + photos + '<div class="tgme_widget_message_text js-message_text" dir="auto">' +
     x.html + '</div> <div class="tgme_widget_message_footer compact js-message_footer"> <div' +
-    ' class="tgme_widget_message_info short js-message_info"> <span class="tgme_widget_message_views">36.5K' +
-    '</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date"' +
+    ' class="tgme_widget_message_info short js-message_info"> <span class="tgme_widget_message_views">' +
+    (x.views || '36.5K') + '</span><span class="tgme_widget_message_meta">' + (x.edited ? 'edited &nbsp;' : '') +
+    '<a class="tgme_widget_message_date"' +
     ' href="https://t.me/WatcherGuru/' + x.id + '"><time datetime="' + x.at + '" class="time">17:05</time>' +
     '</a></span> </div> </div> </div> </div></div>';
 }
 function tgPage(base) {
   return '<!DOCTYPE html><html><head><title>Watcher Guru \u2013 Telegram</title></head><body>' +
-    '<div class="tgme_channel_info_header_title"><span dir="auto">Watcher Guru</span></div>' +
+    '<div class="tgme_channel_info"> <div class="tgme_channel_info_header"> <i class="tgme_page_photo_image' +
+    ' bgcolor1" data-content="WG"><img src="' + base + '/img/avatar.jpg"></i> <div' +
+    ' class="tgme_channel_info_header_title_wrap"> <div class="tgme_channel_info_header_title"><span' +
+    ' dir="auto">Watcher Guru</span></div> <div class="tgme_channel_info_header_labels"><i' +
+    ' class="verified-icon"> \u2714</i></div> </div> <div class="tgme_channel_info_header_username"><a' +
+    ' href="https://t.me/WatcherGuru">@WatcherGuru</a></div> </div> <div class="tgme_channel_info_counters">' +
+    '<div class="tgme_channel_info_counter"><span class="counter_value">640K</span> <span' +
+    ' class="counter_type">subscribers</span></div></div></div>' +
     '<section class="tgme_channel_history js-message_history">' +
     tgweb.posts.map(x => tgMsg(base, x)).join('') + '</section></body></html>';
 }

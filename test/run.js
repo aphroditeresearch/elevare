@@ -1086,6 +1086,18 @@ async function t(name, fn) {
     assert.ok(r.data.posts.length >= 3 && /Gold/.test(r.data.posts[0].body), JSON.stringify(r.data.posts[0]));
     assert.ok(r.data.posts[0].t >= r.data.posts[1].t);
     assert.strictEqual(r.data.next, null);
+    // the channel's picture, badge and size; each post's views and "edited"
+    assert.strictEqual(r.data.source.verified, true); assert.strictEqual(r.data.source.subs, '640K');
+    assert.strictEqual(r.data.source.handle, 'WatcherGuru'); assert.ok(r.data.source.avatar);
+    assert.ok(/^data:image\/jpeg;base64,/.test((await member.req('POST', '/api/telegram', { action: 'avatar' })).data.image));
+    assert.strictEqual(r.data.posts[0].views, '36.5K');
+    // views refresh on later reads; out-of-order arrival still lists newest first
+    mocks.tgweb.posts[0].views = '99.9K'; mocks.tgweb.posts[0].edited = true;
+    mocks.store.delete('elevare:tg:pull');
+    const r2 = await member.req('POST', '/api/telegram', { action: 'feed' });
+    const old = r2.data.posts.find(x => x.id === String(mocks.tgweb.posts[0].id));
+    assert.strictEqual(old.views, '99.9K'); assert.strictEqual(old.edited, true);
+    for (let i = 1; i < r2.data.posts.length; i++) assert.ok(r2.data.posts[i - 1].t >= r2.data.posts[i].t);
   });
 
   console.log('Blocking & role removal');

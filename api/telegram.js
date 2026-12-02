@@ -186,6 +186,12 @@ function parsePage(html, name) {
   const out = [];
   const title = unhtml(((/tgme_channel_info_header_title"[^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>/
     .exec(html) || [])[1] || '').replace(/<[^>]+>/g, '')).trim();
+  // the channel itself: picture, verified badge, subscribers
+  const head = (/tgme_channel_info_header"[\s\S]*?tgme_channel_info_counters/.exec(html) || [''])[0];
+  const photo = (/tgme_page_photo_image[^>]*>\s*<img src="([^"]+)"/.exec(head) || [])[1] || '';
+  const subs = unhtml((/<span class="counter_value">([^<]+)<\/span>\s*<span class="counter_type">subscribers/
+    .exec(html) || [])[1] || '');
+  const meta = { title, photo, verified: /verified-icon/.test(head), subs };
   const parts = String(html).split('tgme_widget_message_wrap').slice(1);
   for (const c of parts) {
     const id = (new RegExp('data-post="' + name + '/(\\d+)"', 'i').exec(c) || [])[1];
@@ -198,9 +204,11 @@ function parsePage(html, name) {
     while ((m = re.exec(c)) && imgs.length < 6) imgs.push(m[1]);
     const when = Date.parse((/<time datetime="([^"]+)"/.exec(c) || [])[1] || '');
     if (!text && !imgs.length) continue;
-    out.push({ id, text, imgs, t: isFinite(when) ? when : Date.now() });
+    const views = unhtml((/<span class="tgme_widget_message_views">([^<]*)<\/span>/.exec(c) || [])[1] || '');
+    const edited = /tgme_widget_message_meta">\s*edited/.test(c);
+    out.push({ id, text, imgs, t: isFinite(when) ? when : Date.now(), views, edited });
   }
-  return { title, posts: out };
+  return { title, meta, posts: out };
 }
 async function grab(url, max) {
   const ctl = new AbortController();
@@ -231,6 +239,16 @@ async function pullChannel(src, page) {
   if (!page) return 0;
   let posts = page.posts.sort((a, b) => a.id - b.id);
   if (!(await L.kv('LRANGE', L.K('tg:feed'), 0, 0) || []).length) posts = posts.slice(-8);
+  await saveMeta(src, page.meta);
+  // views and "edited" move all the time: one read, writes only for what changed
+  const pvk = L.K('tg:pv');
+  const pv = {};
+  const flat = (await L.kv('HGETALL', pvk)) || [];
+  for (let i = 0; i + 1 < flat.length; i += 2) pv[flat[i]] = flat[i + 1];
+  for (const p of page.posts) {
+    const v = JSON.stringify({ v: p.views || '', e: p.edited ? 1 : 0 });
+    if (pv[p.id] !== v) await L.kv('HSET', pvk, p.id, v);
+  }
   let added = 0;
   for (const p of posts) {
     const pid = p.id, tk = L.K('tg:pt:' + pid);
@@ -264,6 +282,24 @@ async function pullChannel(src, page) {
   }
   if (added) await L.kv('LTRIM', L.K('tg:feed'), 0, FEED_MAX - 1);
   return added;
+}
+// Channel picture (copied in, refreshed when it changes), badge, subscribers.
+async function saveMeta(src, m) {
+  if (!m) return;
+  const old = parse(await L.kv('GET', L.K('tg:meta'))) || {};
+  const next = { title: m.title || src.title || src.name, handle: src.name, verified: !!m.verified,
+    subs: m.subs || old.subs || '', photo: old.photo || '', has: !!old.has };
+  let u = m.photo || '';
+  if (/^\/\//.test(u)) u = 'https:' + u;
+  if (u && u !== old.photo && imgOk(u)) {
+    const g = await grab(u, PHOTO_MAX);
+    if (g && g.buf.length) {
+      const type = /png/.test(g.type) ? 'image/png' : /webp/.test(g.type) ? 'image/webp' : 'image/jpeg';
+      await L.kv('SET', L.K('tg:avatar'), 'data:' + type + ';base64,' + g.buf.toString('base64'));
+      next.photo = u; next.has = true; next.pv = Date.now();
+    }
+  } else next.pv = old.pv || 0;
+  if (JSON.stringify(next) !== JSON.stringify(old)) await L.kv('SET', L.K('tg:meta'), JSON.stringify(next));
 }
 // Called by the bell: at most one read of the channel every 20 s, site-wide.
 async function maybePull() {
@@ -328,14 +364,26 @@ module.exports = async function (req, res) {
       const gone = (await L.kv('SMEMBERS', L.K('tg:del'))) || [];
       const keep = ids.filter(id => gone.indexOf(id) < 0);
       const vals = keep.length ? ((await L.kv('MGET', ...keep.map(id => L.K('tg:pc:' + id)))) || []) : [];
+      const pv = {};
+      const flat = (await L.kv('HGETALL', L.K('tg:pv'))) || [];
+      for (let i = 0; i + 1 < flat.length; i += 2) pv[flat[i]] = parse(flat[i + 1]) || {};
       const posts = vals.map(parse).filter(Boolean).map(p => ({ id: p.id, t: p.t,
         title: p.chat || 'Telegram', by: p.by || '', body: p.text || '', imgs: p.imgs || [],
-        url: p.url || '' }));
+        url: p.url || '', views: (pv[p.id] || {}).v || '', edited: !!(pv[p.id] || {}).e }))
+        .sort((a, b) => (b.t - a.t) || (b.id - a.id));          // newest first, always
       const src = parse(await L.kv('GET', L.K('tg:src')));
       const chat = parse(await L.kv('GET', L.K('tg:chat')));
+      const m = parse(await L.kv('GET', L.K('tg:meta'))) || {};
       return L.json(res, 200, { posts, next: ids.length === 30 ? from + 30 : null,
-        source: src ? { name: src.title || src.name, url: 'https://t.me/' + src.name } :
-          chat ? { name: chat.title, url: '' } : null });
+        source: src ? { name: m.title || src.title || src.name, handle: src.name,
+          url: 'https://t.me/' + src.name, verified: !!m.verified, subs: m.subs || '',
+          avatar: m.has ? String(m.pv || 1) : '' } :
+          chat ? { name: chat.title, url: '', handle: '', avatar: '' } : null });
+    }
+    if (b.action === 'avatar') {
+      const image = await L.kv('GET', L.K('tg:avatar'));
+      if (!image) return L.json(res, 404, { error: 'gone' });
+      return L.json(res, 200, { image });
     }
     if (!s.admin) return L.json(res, 403, { error: 'admin' });
     if (b.action === 'status') return L.json(res, 200, await status(req));
