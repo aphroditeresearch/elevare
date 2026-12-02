@@ -244,7 +244,16 @@ async function noteNewContent(c) {
   }
 }
 
-async function isBlocked(uid) { return (await kv('SISMEMBER', K('blocked'), uid)) === 1; }
+// Banned: Admin > Block, or listed in BANNED_USERS in Vercel (Discord IDs,
+// separated by commas or spaces). The Vercel list can't be undone from the
+// site and survives the database being cleared.
+function envBanned(uid) {
+  return String(env('BANNED_USERS', '')).split(/[\s,;]+/).indexOf(String(uid)) >= 0;
+}
+async function isBlocked(uid) {
+  if (envBanned(uid)) return true;
+  return (await kv('SISMEMBER', K('blocked'), uid)) === 1;
+}
 
 // ---------- security log ----------
 // Everything goes to the Admin security log. Only events that show intent to

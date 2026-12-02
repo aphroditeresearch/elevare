@@ -1101,6 +1101,22 @@ async function t(name, fn) {
   });
 
   console.log('Blocking & role removal');
+  await t('a Discord ID listed in BANNED_USERS (Vercel) is locked out everywhere', async () => {
+    const before = process.env.BANNED_USERS;
+    process.env.BANNED_USERS = '111, ' + MEMBER + ' 222';
+    try {
+      const r = await member.req('GET', '/api/me');
+      assert.ok(r.status === 403 || r.status === 401, String(r.status));
+      assert.strictEqual((await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' })).status >= 400, true);
+      // can't sign back in either
+      assert.notStrictEqual(await member.signIn(MEMBER), '/');
+    } finally {
+      if (before === undefined) delete process.env.BANNED_USERS; else process.env.BANNED_USERS = before;
+    }
+    // off the list: signs in again normally
+    assert.strictEqual(await member.signIn(MEMBER), '/');
+    assert.strictEqual((await member.req('GET', '/api/me')).status, 200);
+  });
   await t('blocked member is locked out and cannot sign back in', async () => {
     await admin.req('POST', '/api/admin', { action: 'block', uid: MEMBER });
     assert.strictEqual((await member.req('GET', '/api/me')).status, 403);
