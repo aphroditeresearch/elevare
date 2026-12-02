@@ -232,6 +232,34 @@ module.exports = async function (req, res) {
         entries: ch ? await readChan(uid, ch.id) : [] });
     }
 
+    // every member's notes on one video, for a mentor to read and reply to
+    if (a === 'video-all') {
+      if (!s.admin) return L.json(res, 403, { error: 'forbidden' });
+      const c = await L.loadContent();
+      const it = visibleItem(c, s, String(b.vid || ''));
+      if (!it) return L.json(res, 404, { error: 'not_found' });
+      const h = (await L.kv('HGETALL', WHO())) || [];
+      const people = [];
+      for (let i = 0; i + 1 < h.length; i += 2) {
+        const m = parse(h[i + 1], null);
+        if (m && m.uid && m.n) people.push(m);
+      }
+      people.sort((x, y) => y.t - x.t);
+      const ixs = await mget(people.slice(0, 300).map(m => IK(m.uid)));
+      const hits = [];
+      people.slice(0, 300).forEach((m, i) => {
+        const ix = parse(ixs[i], null);
+        const ch = ix && Array.isArray(ix.chans) && ix.chans.find(x => x.vid === it.id && x.n);
+        if (ch) hits.push({ m, ch });
+      });
+      const lists = await mget(hits.map(x => CK(x.m.uid, x.ch.id)));
+      const out = hits.map((x, i) => ({ uid: x.m.uid, name: x.m.name, avatar: x.m.avatar || null,
+        ch: x.ch.id, entries: parse(lists[i], []) })).filter(x => x.entries.length);
+      // newest notes first
+      out.sort((x, y) => y.entries[y.entries.length - 1].at - x.entries[x.entries.length - 1].at);
+      return L.json(res, 200, { members: out });
+    }
+
     // ---------- replies under an entry ----------
     // A mentor (admin) replies in any member's journal; the member can answer
     // once a mentor has replied. Each person can take back their own reply.

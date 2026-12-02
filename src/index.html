@@ -1838,6 +1838,15 @@ button.jm-box:hover { border-color: var(--red); }
   letter-spacing: .01em; }
 .vn-ch:hover { color: var(--ink); }
 .vn-st { margin-left: auto; color: var(--muted); font: 12px var(--sans); }
+.vn-mode { display: inline-flex; border: 1px solid var(--line2); }
+.vn-mode button { padding: 3px 10px; border: 0; background: none; color: var(--muted);
+  font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .06em; cursor: pointer; }
+.vn-mode button.on { background: rgba(143, 208, 255, .14); color: #dff0ff; }
+.vn-who { display: flex; align-items: center; gap: 9px; margin: 14px 20px 2px;
+  padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted);
+  font: 12px var(--sans); }
+.vn-who:first-child { border-top: 0; padding-top: 2px; }
+.vn-who b { color: var(--ink); font: 600 13px var(--sans); }
 .vn-list { max-height: 380px; overflow-y: auto; padding-bottom: 10px; scrollbar-width: thin; }
 .vn-list .jd { margin-left: 20px; margin-right: 20px; }
 .vn-list .je { padding-left: 10px; padding-right: 20px; }
@@ -2728,6 +2737,10 @@ button.jm-box:hover { border-color: var(--red); }
             <section class="vnotes" id="vnotes" hidden aria-label="Your notes">
               <div class="vn-head">
                 <span class="vn-k">Notes</span>
+                <span class="vn-mode" id="vn-mode" hidden>
+                  <button type="button" data-m="mine" class="on">Mine</button>
+                  <button type="button" data-m="all">Members</button>
+                </span>
                 <a class="vn-ch" id="vn-ch" href="#journal"></a>
                 <span class="vn-st" id="vn-st"></span>
               </div>
@@ -4941,8 +4954,52 @@ button.jm-box:hover { border-color: var(--red); }
     JRV.show(route.id);
   }
 
+  // replying under entries outside the journal page (lecture notes)
+  function jReplies(u, chOf, redraw, st) {
+    return {
+      canReply: function (e) {
+        if (e.pend || e.fail || !ME) return false;
+        if (u !== jMe()) return !!ME.isAdmin;
+        return (e.rp || []).some(function (r) { return r.m; });
+      },
+      replying: function (e) { return st.replyTo === e.id; },
+      onReplyOpen: function (e) { st.replyTo = e.id; redraw(); },
+      onReplyCancel: function () { st.replyTo = null; redraw(); },
+      onReply: function (e, text) {
+        var tmp = { id: 'p' + Date.now(), u: ME.user.id, n: ME.user.name, av: ME.user.avatar,
+          m: ME.isAdmin ? 1 : 0, x: String(text).replace(/\s+$/, ''), at: Date.now(),
+          pend: true };
+        (e.rp || (e.rp = [])).push(tmp);
+        st.replyTo = null; redraw();
+        jApi(u, { action: 'reply', ch: chOf(e), id: e.id, x: tmp.x }, function (s, d) {
+          if (s === 200) e.rp = d.rp || [];
+          else {
+            e.rp = (e.rp || []).filter(function (r) { return r !== tmp; });
+            toast('That reply didn\u2019t send.');
+          }
+          redraw();
+        });
+      },
+      onUnreply: function (e, rp) {
+        var was = (e.rp || []).slice();
+        e.rp = was.filter(function (r) { return r !== rp; }); redraw();
+        jApi(u, { action: 'unreply', ch: chOf(e), id: e.id, rid: rp.id }, function (s) {
+          if (s === 200 || s === 404) return;
+          e.rp = was; toast('That didn\u2019t remove.'); redraw();
+        });
+      }
+    };
+  }
+  function vnJump(e) {
+    var v = vnPlayer();
+    if (!v) { toast('Start the video to jump to that moment.'); return; }
+    try { v.currentTime = e.vt; v.play(); } catch (er) {}
+  }
+
   // ---------- notes under each video: post, and they land in its channel ----------
-  var VN = { vid: null, it: null, ch: null, list: [], comp: null, seq: 0 };
+  // Admins can switch to every member's notes on this video and reply to them.
+  var VN = { vid: null, it: null, ch: null, list: [], comp: null, seq: 0, mode: 'mine',
+    all: null, rs: {} };
   function vnPlayer() {
     try {
       if (frame && frame.tagName === 'IFRAME' && window.VdoPlayer) {
@@ -4953,6 +5010,7 @@ button.jm-box:hover { border-color: var(--red); }
   }
   function vnDraw() {
     var host = $('vn-list'); clear(host);
+    if (VN.mode === 'all') return vnDrawAll(host);
     var list = VN.list;
     $('vn-st').textContent = !list.length ? '' :
       list.length + (list.length === 1 ? ' note' : ' notes');
@@ -4961,17 +5019,59 @@ button.jm-box:hover { border-color: var(--red); }
         ' the moment in the video and saved to your journal.'));
       return;
     }
-    jStream(host, list, {
+    var keep = VN.rs.replyTo ? host.scrollTop : null;
+    jStream(host, list, Object.assign({
       u: jMe(), own: false, who: meWho(),
-      onTime: function (e) {
-        var v = vnPlayer();
-        if (!v) { toast('Start the video to jump to that moment.'); return; }
-        try { v.currentTime = e.vt; v.play(); } catch (er) {}
-      },
+      onTime: vnJump,
       onImg: function () { host.scrollTop = host.scrollHeight; }
-    });
-    host.scrollTop = host.scrollHeight;
+    }, jReplies(jMe(), function () { return VN.ch; }, vnDraw, VN.rs)));
+    host.scrollTop = keep !== null ? keep : host.scrollHeight;
   }
+  // every member's notes on this video, newest first, each with Reply
+  function vnDrawAll(host) {
+    var all = VN.all;
+    if (!all) {
+      host.appendChild(el('p', 'vn-empty', 'Loading members\u2019 notes\u2026'));
+      return;
+    }
+    $('vn-st').textContent = all.length + (all.length === 1 ? ' member' : ' members');
+    if (!all.length) {
+      host.appendChild(el('p', 'vn-empty', 'No member has posted a note on this video yet.'));
+      return;
+    }
+    all.forEach(function (m) {
+      var who = { uid: m.uid, name: m.name, avatar: m.avatar };
+      var hd = el('div', 'vn-who');
+      var av = el('span', 'je-av sm'); paintAvatar(av, who); hd.appendChild(av);
+      hd.appendChild(el('b', null, m.name));
+      hd.appendChild(el('span', null, m.entries.length + (m.entries.length === 1 ? ' note' :
+        ' notes')));
+      host.appendChild(hd);
+      var st = VN.rs[m.uid] || (VN.rs[m.uid] = {});
+      jStream(host, m.entries, Object.assign({ u: m.uid, own: false, who: who, onTime: vnJump },
+        jReplies(m.uid, function () { return m.ch; }, vnDraw, st)));
+    });
+  }
+  function vnMode(mode) {
+    VN.mode = mode;
+    Array.prototype.forEach.call($('vn-mode').querySelectorAll('button'), function (b) {
+      setCls(b, 'on', b.getAttribute('data-m') === mode);
+    });
+    $('vn-comp').hidden = mode === 'all';
+    $('vn-ch').hidden = mode === 'all';
+    if (mode === 'all') {
+      VN.all = null; vnDraw();
+      var vid = VN.vid;
+      api('POST', '/api/journal', { action: 'video-all', vid: vid }, function (s, d) {
+        if (VN.vid !== vid || VN.mode !== 'all') return;
+        VN.all = s === 200 ? d.members || [] : [];
+        vnDraw();
+      });
+    } else vnDraw();
+  }
+  Array.prototype.forEach.call($('vn-mode').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { vnMode(b.getAttribute('data-m')); });
+  });
   function vnShow(it, lk) {
     var box = $('vnotes');
     if (!it || lk) { box.hidden = true; VN.vid = null; return; }
@@ -4981,8 +5081,10 @@ button.jm-box:hover { border-color: var(--red); }
       VN.comp.ph('Write a note \u2014 Enter to post');
       $('vn-comp').appendChild(VN.comp.el);
     }
+    $('vn-mode').hidden = !(ME && ME.isAdmin);
     if (VN.vid === it.id) return;
-    VN.vid = it.id; VN.it = it; VN.ch = null; VN.list = [];
+    VN.vid = it.id; VN.it = it; VN.ch = null; VN.list = []; VN.all = null; VN.rs = {};
+    if (VN.mode === 'all') { VN.vid = it.id; vnMode('all'); }
     var seq = ++VN.seq;
     $('vn-ch').textContent = '#\u2009' + jrSlug(it.title);
     $('vn-ch').href = '#journal';

@@ -846,6 +846,22 @@ async function t(name, fn) {
     // admins still can't write entries
     assert.strictEqual((await J(admin, { action: 'post', ch: thesis, x: 'hi', u: MEMBER })).status, 403);
   });
+  await t('mentors see every member\'s notes on a lecture and reply right there', async () => {
+    const c = (await member.req('GET', '/api/me')).data.items.find(x => x.kind === 'lecture');
+    const p = await J(member, { action: 'post', vid: c.id, x: 'Why did price reject here?', vt: 754 });
+    assert.strictEqual(p.status, 200, JSON.stringify(p.data));
+    assert.strictEqual((await J(member, { action: 'video-all', vid: c.id })).status, 403);
+    const all = await J(admin, { action: 'video-all', vid: c.id });
+    assert.strictEqual(all.status, 200);
+    const mine = all.data.members.find(x => x.uid === MEMBER);
+    assert.ok(mine && mine.entries.some(e => e.x === 'Why did price reject here?' && e.vt === 754));
+    const eid = mine.entries.find(e => e.vt === 754).id;
+    const r = await J(admin, { action: 'reply', u: MEMBER, ch: mine.ch, id: eid, x: 'Liquidity above the high.' });
+    assert.strictEqual(r.status, 200);
+    // the member sees it under the note on the lecture page
+    const v = await J(member, { action: 'video', vid: c.id });
+    assert.strictEqual(v.data.entries.find(e => e.id === eid).rp[0].x, 'Liquidity above the high.');
+  });
   await t('journal needs a signed-in member', async () => {
     assert.strictEqual((await client().req('POST', '/api/journal', { action: 'index' })).status, 401);
   });
