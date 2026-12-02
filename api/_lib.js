@@ -254,6 +254,8 @@ async function noteNewContent(c) {
 async function payoutOpen(uid) {
   if (env('PAYOUT_LOCK', '1') === '0') return true;
   if ((await kv('SISMEMBER', K('po:ok'), String(uid))) === 1) return true;
+  // let in by an admin without a payout (Admin > Members > Skip payout)
+  if ((await kv('SISMEMBER', K('po:skip'), String(uid))) === 1) return true;
   const ids = (await kv('SMEMBERS', K('po:u:' + uid))) || [];
   for (const id of ids) {
     let p = null;

@@ -7925,6 +7925,22 @@ button.jm-box:hover { border-color: var(--red); }
         }));
         act.appendChild(document.createTextNode(' '));
       }
+      // lectures without a payout: only while the payout lock is on
+      if (id !== ME.user.id && ADM.data.payoutLock &&
+          (ADM.data.pook || []).indexOf(id) < 0) {
+        var sk = (ADM.data.poskip || []).indexOf(id) >= 0;
+        var skb = btn(sk ? 'Require payout' : 'Skip payout', 'line sm', function () {
+          admCall({ action: sk ? 'pounskip' : 'poskip', uid: id }, function () {
+            toast(sk ? 'They need an approved payout for lectures again.' :
+              'Lectures open for them without a payout (still in order).');
+            admLoad();
+          });
+        });
+        skb.title = sk ? 'Lectures are open for them without a payout' :
+          'Let them into lectures without an approved payout';
+        act.appendChild(skb);
+        act.appendChild(document.createTextNode(' '));
+      }
       if (id !== ME.user.id) {
         var un = (ADM.data.unlocked || []).indexOf(id) >= 0;
         act.appendChild(btn(un ? 'Re-lock' : 'Unlock all', 'line sm',

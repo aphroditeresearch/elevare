@@ -99,6 +99,8 @@ module.exports = async function (req, res) {
         .map(x => { try { return JSON.parse(x); } catch (e) { return null; } })
         .filter(Boolean);
       const unlocked = (await L.kv('SMEMBERS', L.K('unlocked'))) || [];
+      const poskip = (await L.kv('SMEMBERS', L.K('po:skip'))) || [];
+      const pook = (await L.kv('SMEMBERS', L.K('po:ok'))) || [];
       const vpnok = (await L.kv('SMEMBERS', L.K('vpnok'))) || [];
       const relaxed = (await L.kv('SMEMBERS', L.K('relaxed'))) || [];
       const aflat = (await L.kv('HGETALL', L.K('agreements'))) || [];
@@ -120,7 +122,8 @@ module.exports = async function (req, res) {
       }
       return L.json(res, 200, { content: c, alerts: alerts, blocked: blocked, users: users, notes: notes,
         live: live, deviceLimit: parseInt(L.env('DEVICE_LIMIT', '3'), 10),
-        unlocked: unlocked, vpnok: vpnok, relaxed: relaxed, agreements: agreements, rules: L.rulesOf(c),
+        unlocked: unlocked, poskip: poskip, pook: pook, payoutLock: L.env('PAYOUT_LOCK', '1') !== '0',
+        vpnok: vpnok, relaxed: relaxed, agreements: agreements, rules: L.rulesOf(c),
         plays: plays, sessions: sessions, tiers: L.tiers().map(t => t.name) });
     }
 
@@ -334,6 +337,14 @@ module.exports = async function (req, res) {
       if (!/^\d{5,25}$/.test(uid)) return L.json(res, 400, { error: 'uid' });
       await L.kv('DEL', L.K('timeout:' + uid));
       await L.alert('timeout-lifted', s, 'lifted timeout for ' + uid, req);
+      return L.json(res, 200, { ok: true });
+    }
+    // lectures without an approved payout (still in order)
+    if (a === 'poskip' || a === 'pounskip') {
+      const uid = str(b.uid, 32);
+      if (!/^\d{5,25}$/.test(uid)) return L.json(res, 400, { error: 'uid' });
+      await L.kv(a === 'poskip' ? 'SADD' : 'SREM', L.K('po:skip'), uid);
+      await L.sessLog(a + ':' + uid, s, req);
       return L.json(res, 200, { ok: true });
     }
     if (a === 'unlock' || a === 'relock') {

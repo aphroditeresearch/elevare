@@ -1173,6 +1173,14 @@ async function t(name, fn) {
       // payout taken down: locked again
       await admin.req('POST', '/api/payouts', { action: 'remove', id: sub.data.item.id });
       assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
+      // an admin lets them in without a payout, and can take it back
+      assert.strictEqual((await member.req('POST', '/api/admin', { action: 'poskip', uid: MEMBER })).status, 403);
+      assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'poskip', uid: MEMBER })).status, 200);
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, false);
+      assert.ok((await admin.req('GET', '/api/admin?view=all')).data.poskip.indexOf(MEMBER) >= 0 ||
+        (await admin.req('GET', '/api/admin')).data.poskip.indexOf(MEMBER) >= 0);
+      await admin.req('POST', '/api/admin', { action: 'pounskip', uid: MEMBER });
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
     } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 
