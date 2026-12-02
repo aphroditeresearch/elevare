@@ -2551,9 +2551,9 @@ button.jm-box:hover { border-color: var(--red); }
     <div class="rule" aria-hidden="true"><i></i><b></b><i></i></div>
     <p class="tag">Timed out</p>
     <div class="tclock display" id="to-clock">10:00</div>
-    <p class="blurb">Developer tools were detected more than once, so access is
-      paused. This was logged and the admins were notified. The page reloads
-      by itself when the time is up.</p>
+    <p class="blurb">Activity that looks like copying the videos was detected,
+      so access is paused. This was logged and the admins were notified. The
+      page reloads by itself when the time is up.</p>
   </div>
 </section>
 
@@ -7439,7 +7439,7 @@ button.jm-box:hover { border-color: var(--red); }
         tr.appendChild(el('td', 'dim', (x.detail || '') +
           (x.ip ? '  \u00b7  ' + x.ip : '')));
         var act = el('td');
-        if (x.uid && x.kind === 'timeout') {
+        if (x.uid && (x.kind === 'timeout' || x.kind === 'auto-timeout')) {
           act.appendChild(btn('Lift timeout', 'line sm', function () {
             admCall({ action: 'untimeout', uid: x.uid }, function () {
               toast('Timeout lifted.');
