@@ -100,6 +100,20 @@ module.exports = async function (req, res) {
 
     if (a === 'submit') {
       if (!(await L.rateLimit('po-up:' + s.uid, 30, 3600))) return L.json(res, 429, { error: 'slow' });
+      // an admin adding it for a member whose upload didn't work: theirs, approved
+      let owner = s;
+      if (b.for !== undefined) {
+        if (!s.admin) {
+          await L.alert('admin-probe', s, 'payouts submit for another member', req);
+          return L.json(res, 403, { error: 'admin' });
+        }
+        const fuid = String(b.for || '').trim();
+        if (!/^\d{5,25}$/.test(fuid)) return L.json(res, 400, { error: 'member' });
+        let rec = null;
+        try { rec = JSON.parse(await L.kv('HGET', L.K('users'), fuid) || 'null'); } catch (e) { rec = null; }
+        if (!rec) return L.json(res, 404, { error: 'member' });
+        owner = { uid: fuid, name: rec.name || 'Member', avatar: null, gavatar: null };
+      }
       // several proofs, each with its own amount, add up to one payout
       const parts = Array.isArray(b.parts) ? b.parts.slice(0, 200) : null;
       let partAmts = null;
@@ -137,14 +151,26 @@ module.exports = async function (req, res) {
       const seen = {};
       list.forEach(p => { (p.hashes || [p.hash]).forEach(h => { if (h) seen[h] = 1; }); });
       if (hashes.some(h => seen[h])) return L.json(res, 409, { error: 'duplicate' });
-      const p = { id: L.rid(8), uid: s.uid, name: s.name, avatar: s.avatar || null,
-        gavatar: s.gavatar || null, amount, firm, date, show: b.show !== false,
+      const p = { id: L.rid(8), uid: owner.uid, name: owner.name, avatar: owner.avatar || null,
+        gavatar: owner.gavatar || null, amount, firm, date, show: b.show !== false,
         status: 'pending', t: Date.now(), hash: hashes[0], hashes, n: imgs.length };
       if (partAmts && partAmts.length > 1) p.parts = partAmts;
+      if (owner !== s) {
+        p.status = 'approved'; p.by = s.name; p.rt = Date.now(); p.addedBy = s.name;
+        p.anote = String(b.note || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 200);
+      }
       for (let i = 0; i < imgs.length; i++) await L.kv('SET', IK(p.id, i), imgs[i]);
       for (const id of ids) await L.kv('DEL', DK(s.uid, id));
       await put(p);
-      await L.kv('SADD', UK(s.uid), p.id);
+      await L.kv('SADD', UK(owner.uid), p.id);
+      if (owner !== s) {
+        await L.kv('SADD', L.K('po:ok'), owner.uid);        // lectures open for them
+        await L.sessLog('payout-added-for:' + owner.uid + ':' + p.id, s, req);
+        await L.notify(owner.uid, { kind: 'payout-ok', title: 'Your payout was added and approved',
+          body: '$' + amount.toLocaleString('en-US') + ' \u00b7 ' + firm + '. Lectures are open.',
+          tab: 'payouts' });
+        return L.json(res, 200, { ok: true, item: Object.assign(mine(p), who(p)) });
+      }
       await L.sessLog('payout-submitted', s, req);
       await L.notify('admins', { kind: 'payout-new', title: 'Payout to review',
         body: s.name + ' \u00b7 $' + amount.toLocaleString('en-US') + ' \u00b7 ' + firm,
@@ -194,7 +220,8 @@ module.exports = async function (req, res) {
     }
     if (a === 'queue') {
       const list = (await all()).sort((x, y) => y.t - x.t);
-      const pick = p => Object.assign(mine(p), who(p), { by: p.by || '', rt: p.rt || 0 });
+      const pick = p => Object.assign(mine(p), who(p), { by: p.by || '', rt: p.rt || 0,
+        addedBy: p.addedBy || '', anote: p.anote || '' });
       return L.json(res, 200, {
         pending: list.filter(p => p.status === 'pending').map(pick),
         done: list.filter(p => p.status !== 'pending').slice(0, 60).map(pick)

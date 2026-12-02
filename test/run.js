@@ -1185,6 +1185,37 @@ async function t(name, fn) {
     } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 
+  await t('an admin can add a payout for a member whose upload failed: theirs, approved, lectures open', async () => {
+    process.env.PAYOUT_LOCK = '1';
+    try {
+      const q = await admin.req('POST', '/api/payouts', { action: 'queue' });
+      for (const p of q.data.pending.concat(q.data.done).filter(x => x.uid === MEMBER)) {
+        await admin.req('POST', '/api/payouts', { action: 'remove', id: p.id });
+      }
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
+      const img = n => 'data:image/png;base64,' + Buffer.from('for-member-' + n + '-' + Date.now()).toString('base64');
+      const d1 = (await admin.req('POST', '/api/payouts', { action: 'upimg', image: img(1) })).data.id;
+      const d2 = (await admin.req('POST', '/api/payouts', { action: 'upimg', image: img(2) })).data.id;
+      const body = { action: 'submit', for: MEMBER, firm: 'Topstep', date: '2026-11-30', show: true,
+        parts: [{ id: d1, amount: 1500 }, { id: d2, amount: 750.5 }], note: 'Upload kept failing on their PC' };
+      // members can't add for someone else; unknown members are refused
+      assert.strictEqual((await member.req('POST', '/api/payouts', Object.assign({}, body, { for: ADMIN }))).status, 403);
+      assert.strictEqual((await admin.req('POST', '/api/payouts', Object.assign({}, body, { for: '99999999999' }))).status, 404);
+      const r = await admin.req('POST', '/api/payouts', body);
+      assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+      assert.strictEqual(r.data.item.status, 'approved'); assert.strictEqual(r.data.item.amount, 2250.5);
+      // it's the member's: in their list, lectures open, notified
+      const mineList = (await member.req('POST', '/api/payouts', { action: 'mine' })).data;
+      assert.ok(JSON.stringify(mineList).indexOf(r.data.item.id) >= 0);
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, false);
+      const bell = (await member.req('POST', '/api/notify', { action: 'list' })).data.items;
+      assert.ok(bell.some(n => n.kind === 'payout-ok' && /added and approved/.test(n.title)));
+      // the queue shows who added it
+      const done = (await admin.req('POST', '/api/payouts', { action: 'queue' })).data.done;
+      assert.ok(done.find(x => x.id === r.data.item.id).by);
+    } finally { process.env.PAYOUT_LOCK = '0'; }
+  });
+
   console.log('Auto-timeout for excessive ripping alerts');
   await t('3 ripping alerts within an hour: 1-hour timeout, signed out, no video keys', async () => {
     process.env.RIP_TIMEOUT_AFTER = '3';

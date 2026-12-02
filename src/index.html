@@ -2393,6 +2393,14 @@ button.jm-box:hover { border-color: var(--red); }
   color: var(--muted); font-size: 14px; }
 .po-sum b { color: var(--ink); font: 600 24px "Chakra Petch", var(--sans); }
 .apo-gal { display: flex; flex-wrap: wrap; gap: 10px; max-width: 560px; }
+.apa summary { cursor: pointer; color: var(--ink); font: 600 15px var(--sans); list-style: none; }
+.apa summary::-webkit-details-marker { display: none; }
+.apa summary::before { content: '+'; display: inline-block; width: 18px; color: #8fd0ff; }
+.apa[open] summary::before { content: '\2212'; }
+.apa-f { margin-top: 14px; }
+.apa-f .apa-wide, .apa-drop, .apa-msg { grid-column: 1 / -1; }
+.apa-drop { display: flex; border: 1px dashed var(--line2); }
+.apa-msg { margin: 0; min-height: 1em; }
 .apo-fig { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .apo-gal .apo-img { width: 170px; height: 120px; cursor: zoom-in; }
 .apo-fig figcaption { color: var(--ink); font: 600 14px "Chakra Petch", var(--sans); }
@@ -5770,7 +5778,176 @@ button.jm-box:hover { border-color: var(--red); }
   }
 
   // ---------- admin: review queue ----------
+  // ---------- admin: add a payout for a member whose upload didn't work ----------
+  // Saved under their name, approved, and their lectures open.
+  var APA = { parts: [], open: false };
+  function admAddPayout(host) {
+    var box = el('details', 'abox apa'); box.open = APA.open;
+    box.addEventListener('toggle', function () { APA.open = box.open; });
+    box.appendChild(el('summary', null, 'Add a payout for a member'));
+    box.appendChild(el('p', 'note', 'For when a member\u2019s upload isn\u2019t working.' +
+      ' It\u2019s saved under their name as approved, their lectures open, and they get' +
+      ' a notification.'));
+    var f = el('div', 'po-form apa-f');
+    function field(label, input) {
+      var l = el('label', null, label); l.appendChild(input); f.appendChild(l); return input;
+    }
+    // member: by name or Discord ID
+    var users = (ADM.data && ADM.data.users) || {};
+    var dl = el('datalist'); dl.id = 'apa-mem';
+    Object.keys(users).forEach(function (uid) {
+      var o = el('option'); o.value = (users[uid].name || 'Member') + '  \u00b7  ' + uid;
+      dl.appendChild(o);
+    });
+    var mi = el('input'); mi.type = 'text'; mi.setAttribute('list', 'apa-mem');
+    mi.placeholder = 'Name or Discord ID'; mi.autocomplete = 'off';
+    field('Member', mi); f.appendChild(dl);
+    var fi = el('input'); fi.type = 'text'; fi.setAttribute('list', 'po-firms'); fi.maxLength = 40;
+    fi.placeholder = 'Prop firm'; field('Firm', fi);
+    var di = el('input'); di.type = 'date';
+    var tz = new Date().getTimezoneOffset() * 60000;
+    di.value = new Date(Date.now() - tz).toISOString().slice(0, 10);
+    field('Paid on', di);
+    var ni = el('input'); ni.type = 'text'; ni.maxLength = 200;
+    ni.placeholder = 'Why it was added for them (optional, admins only)';
+    var nl = field('Note', ni); nl.parentNode.className = 'apa-wide';
+    var chk = el('label', 'po-chk');
+    var sh = el('input'); sh.type = 'checkbox'; sh.checked = true;
+    chk.appendChild(sh); chk.appendChild(document.createTextNode('Show on the leaderboard'));
+    f.appendChild(chk);
+    // screenshots, each with its amount
+    var drop = el('div', 'po-drop apa-drop');
+    var parts = el('div', 'po-parts');
+    var add = el('div', 'po-add');
+    var pick = el('input'); pick.type = 'file'; pick.multiple = true; pick.hidden = true;
+    pick.accept = 'image/png,image/jpeg,image/webp';
+    var pb = btn('Add screenshots', 'line sm', function () { pick.click(); });
+    add.appendChild(pb);
+    add.appendChild(el('span', 'po-hint', 'or paste / drop them here'));
+    add.appendChild(pick);
+    drop.appendChild(parts); drop.appendChild(add);
+    f.appendChild(drop);
+    var sum = el('p', 'po-sum'); f.appendChild(sum);
+    var msg = el('p', 'pmuted apa-msg'); f.appendChild(msg);
+    var go = btn('Add approved payout', '', send); f.appendChild(go);
+    box.appendChild(f);
+    host.appendChild(box);
+    function total() {
+      return APA.parts.reduce(function (t, x) { return t + (parseFloat(x.amt) || 0); }, 0);
+    }
+    function drawSum() {
+      clear(sum);
+      if (!APA.parts.length) return;
+      sum.appendChild(document.createTextNode('Total'));
+      sum.appendChild(el('b', null, money(Math.round(total() * 100) / 100, total() % 1 !== 0)));
+    }
+    function drawParts() {
+      clear(parts);
+      APA.parts.forEach(function (x, i) {
+        var row = el('div', 'po-part');
+        var im = el('img'); im.src = x.data; im.alt = 'Screenshot ' + (i + 1); im.draggable = false;
+        im.addEventListener('click', function () {
+          jGallery(x.data, APA.parts.map(function (q) { return q.data; }));
+        });
+        var lab = el('label', 'po-pamt'); lab.appendChild(el('span', null, 'Amount'));
+        var inp = el('input'); inp.type = 'number'; inp.min = '0.01'; inp.step = '0.01';
+        inp.placeholder = '2,500'; inp.value = x.amt || '';
+        inp.addEventListener('input', function () { x.amt = inp.value; drawSum(); });
+        lab.appendChild(inp);
+        var rm = el('button', 'po-rm', '\u00d7'); rm.type = 'button';
+        rm.setAttribute('aria-label', 'Remove screenshot ' + (i + 1));
+        rm.addEventListener('click', function () { APA.parts.splice(i, 1); drawParts(); });
+        row.appendChild(im); row.appendChild(lab); row.appendChild(rm);
+        parts.appendChild(row);
+      });
+      pb.textContent = APA.parts.length ? 'Add more' : 'Add screenshots';
+      drawSum();
+    }
+    function addFiles(files) {
+      var list = Array.prototype.filter.call(files || [], function (x) {
+        return /^image\/(png|jpeg|webp)$/.test(x.type);
+      });
+      if (!list.length) {
+        if (files && files.length) msg.textContent = 'Use PNG, JPG or WebP.';
+        return;
+      }
+      var left = list.length;
+      list.forEach(function (file) {
+        shrinkImage(file, function (data) {
+          if (data && !APA.parts.some(function (q) { return q.data === data; })) {
+            APA.parts.push({ data: data, amt: '' });
+          }
+          if (!--left) { msg.textContent = ''; drawParts(); }
+        });
+      });
+    }
+    pick.addEventListener('change', function () { addFiles(pick.files); pick.value = ''; });
+    box.addEventListener('paste', function (e) {
+      var items = (e.clipboardData && e.clipboardData.files) || [];
+      if (items.length) { e.preventDefault(); addFiles(items); }
+    });
+    drop.addEventListener('dragover', function (e) {
+      e.preventDefault(); setCls(drop, 'over', true);
+    });
+    drop.addEventListener('dragleave', function () { setCls(drop, 'over', false); });
+    drop.addEventListener('drop', function (e) {
+      e.preventDefault(); setCls(drop, 'over', false);
+      addFiles(e.dataTransfer && e.dataTransfer.files);
+    });
+    // "Name - 1234" or a bare ID, or a name that matches exactly one member
+    function memberId() {
+      var v = mi.value.trim(), m = /(\d{5,25})\s*$/.exec(v);
+      if (m) return m[1];
+      var hits = Object.keys(users).filter(function (uid) {
+        return (users[uid].name || '').toLowerCase() === v.toLowerCase();
+      });
+      return hits.length === 1 ? hits[0] : '';
+    }
+    function send() {
+      var uid = memberId();
+      if (!uid) {
+        msg.textContent = 'Pick the member from the list (or paste their Discord ID).';
+        return;
+      }
+      if (!fi.value.trim()) { msg.textContent = 'Add the prop firm.'; fi.focus(); return; }
+      if (!APA.parts.length) { msg.textContent = 'Add at least one screenshot.'; return; }
+      if (APA.parts.some(function (x) { return !(parseFloat(x.amt) > 0); })) {
+        msg.textContent = 'Give every screenshot its amount.'; return;
+      }
+      go.disabled = true; msg.textContent = 'Uploading\u2026';
+      var ids = [], i = 0;
+      (function next() {
+        if (i >= APA.parts.length) return submit();
+        var up = { action: 'upimg', image: APA.parts[i].data };
+        api('POST', '/api/payouts', up, function (st, d) {
+          if (st !== 200) {
+            go.disabled = false; msg.textContent = 'A screenshot didn\u2019t upload.';
+            return;
+          }
+          ids.push({ id: d.id, amount: parseFloat(APA.parts[i].amt) }); i++; next();
+        });
+      })();
+      function submit() {
+        api('POST', '/api/payouts', { action: 'submit', for: uid, firm: fi.value.trim(),
+          date: di.value, show: sh.checked, note: ni.value, parts: ids }, function (st, d) {
+          go.disabled = false;
+          if (st !== 200) {
+            var why = d && d.error;
+            msg.textContent = why === 'duplicate' ? 'One of these screenshots was already' +
+              ' submitted.' : why === 'member' ? 'That member isn\u2019t on the site yet.' :
+              why === 'date' ? 'Check the date.' : 'Couldn\u2019t add it. Try again.';
+            return;
+          }
+          toast('Added for ' + d.item.name + ' and approved. Their lectures are open.');
+          APA.parts = []; APA.open = false; admRender();
+        });
+      }
+    }
+    drawParts();
+  }
+
   function admPayouts(host) {
+    admAddPayout(host);
     var box = el('div', 'abox');
     box.appendChild(el('h3', null, 'Payouts waiting for review'));
     var q = el('div', 'apo-q'); box.appendChild(q);
@@ -5867,7 +6044,8 @@ button.jm-box:hover { border-color: var(--red); }
         r.appendChild(el('b', null, money(p.amount, p.amount % 1 !== 0)));
         r.appendChild(el('span', null, p.name));
         r.appendChild(el('span', 'pmuted', p.firm + '  \u00b7  ' + p.date));
-        r.appendChild(el('span', 'pmuted', p.by ? 'by ' + p.by : ''));
+        r.appendChild(el('span', 'pmuted', p.addedBy ? 'added by ' + p.addedBy :
+          p.by ? 'by ' + p.by : ''));
         var rm = btn('Remove', 'red sm', function () {
           if (rm.textContent !== 'Sure?') { rm.textContent = 'Sure?'; return; }
           api('POST', '/api/payouts', { action: 'remove', id: p.id }, function (s4) {
