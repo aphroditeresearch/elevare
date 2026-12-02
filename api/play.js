@@ -127,6 +127,7 @@ module.exports = async function (req, res) {
       return L.json(res, 403, { error: 'tier', tier: it.tier });
     }
     if (it.kind === 'lecture' && !s.admin && !(await L.isUnlocked(s.uid))) {
+      if (!(await L.payoutOpen(s.uid))) return L.json(res, 403, { error: 'payout_lock' });
       const done = (await L.kv('SMEMBERS', L.K('done:' + s.uid))) || [];
       if (!L.lectureOpen(c, it.id, done)) {
         await L.authFail(s, 'locked lecture', req);

@@ -79,8 +79,12 @@ function setCookie(res, name, value, maxAge) {
 }
 
 // ---------- responses ----------
+// The version of the page this deployment serves: open pages on an older one
+// see it on their next request and reload themselves.
+const PAGE_V = (() => { try { return require('./_ver.js'); } catch (e) { return ''; } })();
 function json(res, status, body) {
   res.statusCode = status;
+  if (PAGE_V) res.setHeader('X-LVR-V', PAGE_V);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(body));
@@ -244,6 +248,20 @@ async function noteNewContent(c) {
   }
 }
 
+// Lectures stay locked until the member has a payout approved on the site
+// (PAYOUT_LOCK=0 in Vercel turns this off). Admins and members the owner
+// unlocked are never held. Remembered once found; re-checked after a review.
+async function payoutOpen(uid) {
+  if (env('PAYOUT_LOCK', '1') === '0') return true;
+  if ((await kv('SISMEMBER', K('po:ok'), String(uid))) === 1) return true;
+  const ids = (await kv('SMEMBERS', K('po:u:' + uid))) || [];
+  for (const id of ids) {
+    let p = null;
+    try { p = JSON.parse(await kv('HGET', K('po'), id)); } catch (e) { p = null; }
+    if (p && p.status === 'approved') { await kv('SADD', K('po:ok'), String(uid)); return true; }
+  }
+  return false;
+}
 async function isBlocked(uid) { return (await kv('SISMEMBER', K('blocked'), uid)) === 1; }
 
 // ---------- security log ----------
@@ -795,7 +813,7 @@ module.exports = {
   lectureOrder, lectureOpen,
   env, list, SITE_NAME, ACCENT, BRAND, DISCORD_API, configured, rid, sign, safeEq, ip, query,
   cookies, setCookie, json, redirect, readBody, sameOrigin, isChrome, guard,
-  kv, K, rateLimit, loadContent, saveContent, isBlocked, alert, ripIntent, pingLine,
+  kv, K, rateLimit, loadContent, saveContent, isBlocked, payoutOpen, alert, ripIntent, pingLine,
   isAdminOf, hasAccess, discordMember, displayName,
   discordUser, profileBits,
   createSession, getSession, pageAccess, fingerprint, sessLog, authFail, notify,

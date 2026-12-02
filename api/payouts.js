@@ -207,6 +207,8 @@ module.exports = async function (req, res) {
       p.note = String(b.note || '').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 200);
       p.rt = Date.now(); p.by = s.name;
       await put(p);
+      await L.kv('SREM', L.K('po:ok'), p.uid);     // lectures: re-checked from their payouts
+      await L.payoutOpen(p.uid);
       await L.sessLog('payout-' + p.status + ':' + p.id, s, req);
       const ok = p.status === 'approved';
       await L.notify(p.uid, { kind: ok ? 'payout-ok' : 'payout-no',
@@ -221,6 +223,8 @@ module.exports = async function (req, res) {
       if (!p) return L.json(res, 404, { error: 'not_found' });
       await L.kv('HDEL', HK(), p.id); await dropImages(p);
       await L.kv('SREM', UK(p.uid), p.id);
+      await L.kv('SREM', L.K('po:ok'), p.uid);
+      await L.payoutOpen(p.uid);
       return L.json(res, 200, { ok: true });
     }
 

@@ -2108,6 +2108,35 @@ button.jm-box:hover { border-color: var(--red); }
 .tgp img { flex: none; width: 68px; height: 68px; object-fit: cover;
   border: 1px solid var(--line2); }
 .tgp { padding-right: 36px; }
+/* replies under a journal entry */
+.je-th { margin: 10px 0 2px; padding: 4px 0 2px 14px;
+  border-left: 2px solid rgba(143, 208, 255, .28);
+  display: flex; flex-direction: column; gap: 10px; }
+.je-r { display: flex; gap: 10px; align-items: flex-start; }
+.je-r.pend { opacity: .6; }
+.je-av.sm { width: 26px; height: 26px; font-size: 11px; flex: none; }
+.je-rb { min-width: 0; flex: 1; }
+.je-rb .je-meta { margin-bottom: 2px; }
+.je-tag { padding: 1px 7px; border: 1px solid rgba(143, 208, 255, .45); color: #9fd6ff;
+  font: 600 10px "Chakra Petch", var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.je-r.mentor .je-name { color: #cfeaff; }
+.je-rx { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--dim);
+  font: 600 11px var(--sans); cursor: pointer; }
+.je-rx:hover { color: var(--err); }
+.je-rta { margin-top: 2px; }
+.je-reply { margin-top: 6px; padding: 0; border: 0; background: none; color: #8fd0ff;
+  font: 600 12px var(--sans); cursor: pointer; opacity: .75; transition: opacity .2s; }
+.je-reply:hover { opacity: 1; }
+/* moving everyone onto a new version */
+.upd { position: fixed; inset: 0; z-index: 2147483600; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; background: rgba(3, 6, 9, .9);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: jfade .3s ease; }
+.upd p { margin: 0; color: #dff0ff; font: 600 13px "Chakra Petch", var(--sans);
+  letter-spacing: .14em; text-transform: uppercase; }
+.upd-spin { width: 30px; height: 30px; border-radius: 50%;
+  border: 2px solid rgba(143, 208, 255, .2);
+  border-top-color: #8fd0ff; animation: updSpin .8s linear infinite; }
+@keyframes updSpin { to { transform: rotate(360deg); } }
 /* ---- Watcher: the live Telegram feed ---- */
 .wt { max-width: 860px; margin: 0 auto; padding: 8px 0 70px; }
 .wt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px;
@@ -3025,11 +3054,37 @@ button.jm-box:hover { border-color: var(--red); }
     var v = document.querySelectorAll('.view');
     for (var i = 0; i < v.length; i++) setCls(v[i], 'on', v[i].id === id);
   }
+  // ---------- always the newest version ----------
+  // The build stamps this page; every server reply says which page is live.
+  // A different one means a new version went out: reload onto it (open pages
+  // check in at least every 20 s, so everyone is moved over within a minute).
+  var BUILD = '__LVR_BUILD__', UPDATING = false;
+  function checkBuild(x) {
+    var v = '';
+    try { v = x.getResponseHeader('X-LVR-V') || ''; } catch (e) { v = ''; }
+    if (!v || v === BUILD || UPDATING || DEMO || /^__/.test(BUILD)) return;
+    // never loop: at most two reloads a minute for the same version
+    var k = 'elevare.upd', n = 0;
+    try {
+      var o = JSON.parse(sessionStorage.getItem(k) || '{}');
+      n = o.v === v && Date.now() - o.t < 60000 ? o.n : 0;
+      if (n >= 2) return;
+      sessionStorage.setItem(k, JSON.stringify({ v: v, t: Date.now(), n: n + 1 }));
+    } catch (e) {}
+    UPDATING = true;
+    try { unmount(); } catch (e) {}
+    var u = el('div', 'upd'); u.setAttribute('data-lvr', '1'); u.setAttribute('role', 'status');
+    u.appendChild(el('div', 'upd-spin'));
+    u.appendChild(el('p', null, 'Updating to the latest version\u2026'));
+    document.body.appendChild(u);
+    setTimeout(function () { location.reload(); }, 1400);
+  }
   function api(method, path, body, cb) {
     var x = new XMLHttpRequest();
     x.open(method, path, true);
     x.setRequestHeader('Content-Type', 'application/json');
     x.onload = function () {
+      checkBuild(x);
       var d = null;
       try { d = JSON.parse(x.responseText); } catch (e) { d = {}; }
       if (x.status === 401 && ME) {
@@ -3398,6 +3453,10 @@ button.jm-box:hover { border-color: var(--red); }
   // null when playable; otherwise why not (tier, or an earlier lecture).
   function lockInfo(it) {
     if (!tierOk(it)) return { why: 'tier' };
+    // every lecture waits for a payout approved on the site
+    if (it.kind === 'lecture' && ME.payoutLock && !ME.isAdmin && !ME.unlocked) {
+      return { why: 'payout' };
+    }
     if (it.kind !== 'lecture' || ME.isAdmin || ME.unlocked || DONE[it.id]) {
       return null;
     }
@@ -3523,8 +3582,14 @@ button.jm-box:hover { border-color: var(--red); }
       unmount();
       $('lock-t').textContent = lk.why === 'tier' ?
         'This one is for ' + pick.tier + ' members.' :
+        lk.why === 'payout' ? 'Lectures unlock once you have a payout approved.' +
+          ' Submit yours in Payouts and they open as soon as it\u2019s verified.' :
         'Complete \u201c' + lk.need.title + '\u201d to unlock this lecture.';
-      $('lock-b').hidden = lk.why !== 'order';
+      $('lock-b').hidden = lk.why !== 'order' && lk.why !== 'payout';
+      if (lk.why === 'payout') {
+        $('lock-b').textContent = 'Go to Payouts';
+        $('lock-b').onclick = function () { go('payouts'); };
+      }
       if (lk.need) {
         $('lock-b').textContent = 'Go to No. ' + pad2(lk.need.n);
         $('lock-b').onclick = function () { go('lectures', lk.need.id); };
@@ -4000,6 +4065,59 @@ button.jm-box:hover { border-color: var(--red); }
         g.appendChild(im);
       });
       body.appendChild(g);
+    }
+    // replies under the entry: a mentor's, and the member's answers
+    var rps = e.rp || [], rOpen = c.replying && c.replying(e);
+    if (rps.length || rOpen) {
+      var th = el('div', 'je-th');
+      rps.forEach(function (rp) {
+        var rr = el('div', 'je-r' + (rp.m ? ' mentor' : '') + (rp.pend ? ' pend' : ''));
+        var rav = el('span', 'je-av sm');
+        paintAvatar(rav, { uid: rp.u, name: rp.n, avatar: rp.av });
+        rr.appendChild(rav);
+        var rb = el('div', 'je-rb'), rm = el('div', 'je-meta');
+        rm.appendChild(el('b', 'je-name', rp.n));
+        if (rp.m) rm.appendChild(el('span', 'je-tag', 'Mentor'));
+        rm.appendChild(el('span', 'je-when', jWhen(rp.at)));
+        if (c.onUnreply && ME && ME.user && rp.u === ME.user.id && !rp.pend) {
+          var rx = el('button', 'je-rx', 'Remove'); rx.type = 'button';
+          rx.addEventListener('click', function () {
+            if (rx.textContent !== 'Remove?') { rx.textContent = 'Remove?'; return; }
+            c.onUnreply(e, rp);
+          });
+          rm.appendChild(rx);
+        }
+        rb.appendChild(rm);
+        rb.appendChild(jMd(rp.x, null));
+        rr.appendChild(rb);
+        th.appendChild(rr);
+      });
+      if (rOpen) {
+        var rta = el('textarea', 'je-edit je-rta'); rta.maxLength = 2000;
+        rta.placeholder = ME && ME.isAdmin && !c.own ? 'Reply as mentor' : 'Answer your mentor';
+        rta.setAttribute('aria-label', rta.placeholder);
+        rta.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+            ev.preventDefault();
+            if (rta.value.trim()) c.onReply(e, rta.value);
+          }
+          if (ev.key === 'Escape') { ev.preventDefault(); c.onReplyCancel(); }
+        });
+        rta.addEventListener('input', function () { jFit(rta); });
+        th.appendChild(rta);
+        th.appendChild(el('p', 'je-eh', 'Enter to send  \u00b7  Shift+Enter for a new line' +
+          '  \u00b7  Escape to cancel'));
+        setTimeout(function () { jFit(rta); rta.focus(); }, 0);
+      }
+      body.appendChild(th);
+    }
+    if (!rOpen && c.canReply && c.canReply(e)) {
+      var rbt = el('button', 'je-reply', rps.length ? 'Reply' :
+        (c.own ? 'Reply' : 'Reply to ' +
+          (c.who && c.who.name ? c.who.name.split(' ')[0] : 'this')));
+      rbt.type = 'button';
+      rbt.addEventListener('click', function () { c.onReplyOpen(e); });
+      body.appendChild(rbt);
     }
     if (e.fail) {
       var fl = el('div', 'je-fail', typeof e.fail === 'string' ? e.fail : 'Not posted yet.');
@@ -4605,7 +4723,40 @@ button.jm-box:hover { border-color: var(--red); }
           var c = jChan(st, feed ? e._ch : V.cur);
           if (c && c.vid) go(c.cat === 'Breakdowns' ? 'breakdowns' : 'lectures', c.vid);
         },
-        onImg: function () { if (V.stick) scroll.scrollTop = scroll.scrollHeight; }
+        onImg: function () { if (V.stick) scroll.scrollTop = scroll.scrollHeight; },
+        // replies: mentors in any journal; the member once a mentor has replied
+        canReply: function (e) {
+          if (e.pend || e.fail || !ME) return false;
+          if (!me) return !!ME.isAdmin;
+          return (e.rp || []).some(function (r) { return r.m; });
+        },
+        replying: function (e) { return V.replyTo === e.id; },
+        onReplyOpen: function (e) { V.replyTo = e.id; V.stick = false; draw(false); },
+        onReplyCancel: function () { V.replyTo = null; draw(false); },
+        onReply: function (e, text) {
+          var ch = feed ? e._ch : V.cur;
+          var tmp = { id: 'p' + Date.now(), u: ME.user.id, n: ME.user.name, av: ME.user.avatar,
+            m: ME.isAdmin ? 1 : 0, x: String(text).replace(/\s+$/, ''), at: Date.now(),
+            pend: true };
+          (e.rp || (e.rp = [])).push(tmp);
+          V.replyTo = null; draw(false);
+          jApi(o.u, { action: 'reply', ch: ch, id: e.id, x: tmp.x }, function (s, d) {
+            if (s === 200) e.rp = d.rp || [];
+            else {
+              e.rp = (e.rp || []).filter(function (r) { return r !== tmp; });
+              toast('That reply didn\u2019t send.');
+            }
+            draw(false);
+          });
+        },
+        onUnreply: function (e, rp) {
+          var ch = feed ? e._ch : V.cur, was = (e.rp || []).slice();
+          e.rp = was.filter(function (r) { return r !== rp; }); draw(false);
+          jApi(o.u, { action: 'unreply', ch: ch, id: e.id, rid: rp.id }, function (s) {
+            if (s === 200 || s === 404) return;
+            e.rp = was; toast('That didn\u2019t remove.'); draw(false);
+          });
+        }
       };
     }
     function saveEdit(e, text, quiet) {
@@ -4772,7 +4923,9 @@ button.jm-box:hover { border-color: var(--red); }
       else if (!V.edit) drawNav();
     }
     return { show: show, st: st, redraw: function () { if (st.ix) { drawNav(); draw(false); } },
-      cur: function () { return V.cur; } };
+      cur: function () { return V.cur; },
+      // a reply arrived: fetch that channel again
+      refresh: function (id) { if (id && st.got[id]) { st.got[id] = false; load(id); } } };
   }
 
   function renderJournal() {
@@ -5636,6 +5789,7 @@ button.jm-box:hover { border-color: var(--red); }
     'payout-new': 'M12 3v18M7 8h7a3 3 0 010 6H8a3 3 0 000 6h9',
     'payout-ok': 'M4 12.5l5 5L20 6.5',
     'payout-no': 'M6 6l12 12M18 6L6 18',
+    'journal-reply': 'M4 5h16v10H9l-5 4z',
     telegram: 'M21 4L3 11.5l6.5 2.2L11.8 21l3.4-4.6 4.6 3.4z'
   };
   // ---------- Telegram live posts ----------
@@ -6013,8 +6167,11 @@ button.jm-box:hover { border-color: var(--red); }
         if (/payout-new/.test(kinds) && route.tab === 'admin' && ADM.tab === 'payouts') {
           admRender();
         }
-        if (/content/.test(kinds)) refreshMe();
+        if (/content|payout-ok|payout-no/.test(kinds)) refreshMe();
         if (/telegram/.test(kinds) && route.tab === 'watcher') wtLoad(true);
+        fresh.forEach(function (n) {
+          if (n.kind === 'journal-reply' && n.ref && JRV) JRV.refresh(n.ref);
+        });
       }
       // something new arrived while the page was open
       if (!first && fresh.length && !NT.open) {
@@ -6409,6 +6566,11 @@ button.jm-box:hover { border-color: var(--red); }
             ' browsers this month, the most allowed. Watch on one of those,' +
             ' or ask an admin to reset your devices.', 'OK',
             function () { unmount(); });
+        }
+        if (st === 403 && d.error === 'payout_lock') {
+          refreshMe();
+          return pmsg('Lectures unlock once you have a payout approved.', 'Go to Payouts',
+            function () { unmount(); go('payouts'); });
         }
         if (st === 403 && d.error === 'locked') {
           refreshMe();

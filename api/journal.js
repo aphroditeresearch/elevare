@@ -2,7 +2,9 @@
 // A journal for each member, laid out like Discord: categories group
 // #channels, and each channel holds the member's entries in order (text they
 // write or paste, screenshots, notes taken under a lecture). Only plain text
-// is stored, never HTML. Admins can read every journal, for reviews.
+// is stored, never HTML. Admins can read every journal, for reviews, and reply
+// under any entry (the member can answer in that thread). Nothing else in a
+// member's journal can be changed by anyone but them.
 const L = require('./_lib');
 
 // A new journal starts with these; everything else is the member's to make.
@@ -228,6 +230,54 @@ module.exports = async function (req, res) {
       const titles = {}; titles[it.id] = it;
       return L.json(res, 200, { chan: ch ? showChan(ch, titles) : null,
         entries: ch ? await readChan(uid, ch.id) : [] });
+    }
+
+    // ---------- replies under an entry ----------
+    // A mentor (admin) replies in any member's journal; the member can answer
+    // once a mentor has replied. Each person can take back their own reply.
+    if (a === 'reply' || a === 'unreply') {
+      const ix = await loadIndex(who, false);
+      const ch = ix && ix.chans.find(y => y.id === String(b.ch || ''));
+      if (!ch) return L.json(res, 404, { error: 'not_found' });
+      const list = await readChan(who, ch.id);
+      const e = list.find(y => y.id === String(b.id || ''));
+      if (!e) return L.json(res, 404, { error: 'not_found' });
+      e.rp = Array.isArray(e.rp) ? e.rp : [];
+      let added = null;
+      if (a === 'reply') {
+        const x = cleanText(b.x).slice(0, 2000);
+        if (!x.trim()) return L.json(res, 400, { error: 'empty' });
+        if (!other && !s.admin && !e.rp.some(y => y.m)) return L.json(res, 403, { error: 'forbidden' });
+        if (e.rp.length >= 60) return L.json(res, 409, { error: 'full' });
+        added = { id: id36(), u: s.uid, n: s.name, av: s.avatar || null, m: s.admin ? 1 : 0,
+          x, at: Date.now() };
+        e.rp.push(added);
+      } else {
+        const r0 = e.rp.find(y => y.id === String(b.rid || ''));
+        if (!r0) return L.json(res, 404, { error: 'not_found' });
+        if (r0.u !== s.uid) return L.json(res, 403, { error: 'forbidden' });
+        e.rp = e.rp.filter(y => y !== r0);
+      }
+      if (!e.rp.length) delete e.rp;
+      const out = JSON.stringify(list);
+      if (out.length > MAX.bytes) return L.json(res, 409, { error: 'chan_full' });
+      await L.kv('SET', CK(who, ch.id), out);
+      if (added) {
+        const snip = added.x.replace(/\s+/g, ' ').slice(0, 140);
+        if (other) {
+          await L.notify(who, { kind: 'journal-reply', title: s.name + ' replied in your journal',
+            body: snip, tab: 'journal', ref: ch.id });
+        } else {
+          // the member answered: tell the mentors in this thread
+          const mentors = [];
+          e.rp.forEach(y => { if (y.m && y.u !== s.uid && mentors.indexOf(y.u) < 0) mentors.push(y.u); });
+          for (const m of mentors) {
+            await L.notify(m, { kind: 'journal-reply', title: s.name + ' answered in their journal',
+              body: snip, tab: 'admin', ref: 'journals' });
+          }
+        }
+      }
+      return L.json(res, 200, { ok: true, rp: e.rp || [] });
     }
 
     // ---------- writing (always the member's own journal) ----------

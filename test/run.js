@@ -52,6 +52,7 @@ async function t(name, fn) {
 
 (async () => {
   const ms = await mocks.start(MP); dev.mockEnv(MP, SP);
+  process.env.PAYOUT_LOCK = '0';         // on only in its own test below
   const ss = await dev.start(SP);
   const admin = client(), member = client();
   let itemId, vid1;
@@ -819,6 +820,32 @@ async function t(name, fn) {
     assert.strictEqual((await J(admin, { action: 'post', ch: thesis, x: 'hi', u: MEMBER })).status, 403);
     assert.strictEqual((await J(admin, { action: 'index', u: '100000000000000077' })).status, 404);
   });
+  await t('a mentor replies under an entry; the member is notified and can answer', async () => {
+    const eid = (await J(admin, { action: 'open', ch: thesis, u: MEMBER })).data.entries[0].id;
+    // a member can't start a thread on their own entry, or touch someone else's journal
+    assert.strictEqual((await J(member, { action: 'reply', ch: thesis, id: eid, x: 'me?' })).status, 403);
+    assert.strictEqual((await J(member, { action: 'reply', ch: thesis, id: eid, x: 'x', u: ADMIN })).status, 403);
+    const r = await J(admin, { action: 'reply', ch: thesis, id: eid, x: 'Good read. Watch the 9:30 sweep.', u: MEMBER });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+    assert.strictEqual(r.data.rp[0].m, 1);
+    // the member sees it on the entry, with a notification
+    const e = (await J(member, { action: 'open', ch: thesis })).data.entries.find(x => x.id === eid);
+    assert.strictEqual(e.rp.length, 1); assert.strictEqual(e.rp[0].x, 'Good read. Watch the 9:30 sweep.');
+    const bell = (await member.req('POST', '/api/notify', { action: 'list' })).data.items;
+    assert.ok(bell.some(n => n.kind === 'journal-reply' && n.tab === 'journal'));
+    // the member answers; the mentor is told
+    const a2 = await J(member, { action: 'reply', ch: thesis, id: eid, x: 'Got it, thanks' });
+    assert.strictEqual(a2.status, 200); assert.strictEqual(a2.data.rp.length, 2);
+    assert.ok((await admin.req('POST', '/api/notify', { action: 'list' })).data.items.some(n => n.kind === 'journal-reply'));
+    // editing the entry keeps the thread; each person can take back only their own reply
+    await J(member, { action: 'edit', ch: thesis, id: eid, x: 'Edited thesis' });
+    const e2 = (await J(member, { action: 'open', ch: thesis })).data.entries.find(x => x.id === eid);
+    assert.strictEqual(e2.rp.length, 2);
+    assert.strictEqual((await J(member, { action: 'unreply', ch: thesis, id: eid, rid: e2.rp[0].id })).status, 403);
+    assert.strictEqual((await J(member, { action: 'unreply', ch: thesis, id: eid, rid: e2.rp[1].id })).status, 200);
+    // admins still can't write entries
+    assert.strictEqual((await J(admin, { action: 'post', ch: thesis, x: 'hi', u: MEMBER })).status, 403);
+  });
   await t('journal needs a signed-in member', async () => {
     assert.strictEqual((await client().req('POST', '/api/journal', { action: 'index' })).status, 401);
   });
@@ -1098,6 +1125,39 @@ async function t(name, fn) {
     const old = r2.data.posts.find(x => x.id === String(mocks.tgweb.posts[0].id));
     assert.strictEqual(old.views, '99.9K'); assert.strictEqual(old.edited, true);
     for (let i = 1; i < r2.data.posts.length; i++) assert.ok(r2.data.posts[i - 1].t >= r2.data.posts[i].t);
+  });
+
+  console.log('Lectures wait for an approved payout');
+  await t('no approved payout: every lecture locked; approved: normal order; removed: locked again', async () => {
+    process.env.PAYOUT_LOCK = '1';
+    try {
+      for (const k of Array.from(mocks.store.keys())) if (/:rl:play:/.test(k)) mocks.store.delete(k);
+      const q = await admin.req('POST', '/api/payouts', { action: 'queue' });
+      for (const p of q.data.pending.concat(q.data.done).filter(x => x.uid === MEMBER)) {
+        await admin.req('POST', '/api/payouts', { action: 'remove', id: p.id });
+      }
+      let me = (await member.req('GET', '/api/me')).data;
+      assert.strictEqual(me.payoutLock, true);
+      const lec = me.items.find(x => x.kind === 'lecture').id;
+      let r = await member.req('POST', '/api/play', { id: lec, device: 'deviceBBBB' });
+      assert.strictEqual(r.status, 403); assert.strictEqual(r.data.error, 'payout_lock');
+      // admins are never held
+      assert.strictEqual((await admin.req('GET', '/api/me')).data.payoutLock, false);
+      // a pending payout isn't enough
+      const img = 'data:image/png;base64,' + Buffer.from('lock-test-' + Date.now()).toString('base64');
+      const sub = await member.req('POST', '/api/payouts', { action: 'submit', amount: 1200,
+        firm: 'Apex', date: '2026-11-28', image: img, show: false });
+      assert.strictEqual(sub.status, 200, JSON.stringify(sub.data));
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
+      // approved: lectures open, in the normal order
+      await admin.req('POST', '/api/payouts', { action: 'review', id: sub.data.item.id, ok: true });
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, false);
+      r = await member.req('POST', '/api/play', { id: lec, device: 'deviceBBBB' });
+      assert.notStrictEqual(r.data.error, 'payout_lock');
+      // payout taken down: locked again
+      await admin.req('POST', '/api/payouts', { action: 'remove', id: sub.data.item.id });
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
+    } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 
   console.log('Blocking & role removal');
