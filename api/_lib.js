@@ -264,7 +264,16 @@ async function payoutOpen(uid) {
   }
   return false;
 }
-async function isBlocked(uid) { return (await kv('SISMEMBER', K('blocked'), uid)) === 1; }
+// Banned: Admin > Block, or listed in BANNED_USERS in Vercel (Discord IDs,
+// separated by commas or spaces). The Vercel list can't be undone from the
+// site and survives the database being cleared.
+function envBanned(uid) {
+  return String(env('BANNED_USERS', '')).split(/[\s,;]+/).indexOf(String(uid)) >= 0;
+}
+async function isBlocked(uid) {
+  if (envBanned(uid)) return true;
+  return (await kv('SISMEMBER', K('blocked'), uid)) === 1;
+}
 
 // ---------- security log ----------
 // Everything goes to the Admin security log. Only events that show intent to
@@ -290,8 +299,52 @@ const RIP_KINDS = {
   'embedded-browser': 'Used a built-in app browser posing as Chrome (how DRM downloaders sign in)',
   'vm': 'Tried to watch inside a virtual machine (lets the real computer record it)',
   'keys-no-watch': 'Took video keys again and again without playing them (how DRM downloaders work)',
-  'daily-limit': 'Hit the daily limit of different videos (bulk ripping pattern)'
+  'daily-limit': 'Hit the daily limit of different videos (bulk ripping pattern)',
+  'auto-timeout': 'Timed out for 1 hour: too many ripping alerts in a short time'
 };
+// Excessive ripping alerts: RIP_TIMEOUT_AFTER (default 3) of them within
+// RIP_TIMEOUT_WINDOW minutes (default 60) = 1-hour timeout: signed out of
+// every device, live video stopped, no new video keys. 0 turns it off.
+// Only clear ripping signals count, each kind at most once per 10 minutes
+// (like the Discord alerts), so it takes repeated, different-looking alerts.
+// Everyday things (screenshot keys, hardware acceleration off, a locked
+// lecture) and admins never count.
+const COUNTS = { 'keys-no-watch': 1, 'geo-anomaly': 1, 'devtools': 1, 'blocked-action': 1,
+  'binge': 1, 'rate-limit': 1, 'daily-limit': 1, 'automation': 1, 'vm': 1,
+  'embedded-browser': 1, 'recorder-extension': 1 };
+async function countRip(entry, req) {
+  const after = parseInt(env('RIP_TIMEOUT_AFTER', '3'), 10);
+  if (!after || after < 1 || !entry.uid || !COUNTS[entry.kind]) return;
+  if (list('ADMIN_IDS').indexOf(String(entry.uid)) >= 0) return;
+  if ((await kv('SET', K('ripc:' + entry.uid + ':' + entry.kind), '1', 'NX', 'EX', 600)) !== 'OK') return;
+  const win = Math.max(5, parseInt(env('RIP_TIMEOUT_WINDOW', '60'), 10) || 60) * 60000;
+  const lk = K('ripz:' + entry.uid), now = Date.now();
+  await kv('LPUSH', lk, now + ':' + entry.kind);
+  await kv('LTRIM', lk, 0, 49);
+  await kv('EXPIRE', lk, Math.ceil(win / 1000));
+  const recent = ((await kv('LRANGE', lk, 0, 49)) || [])
+    .filter(x => now - parseInt(String(x), 10) < win);
+  if (recent.length < after) return;
+  await kv('DEL', lk);
+  await timeoutMember(entry.uid, 3600, true);
+  const kinds = {};
+  recent.forEach(x => { const k = String(x).split(':').slice(1).join(':'); kinds[k] = (kinds[k] || 0) + 1; });
+  await alert('auto-timeout', { uid: entry.uid, name: entry.name },
+    recent.length + ' ripping alerts within ' + Math.round(win / 60000) + ' min (' +
+    Object.keys(kinds).map(k => k + (kinds[k] > 1 ? ' x' + kinds[k] : '')).join(', ') +
+    '). Signed out everywhere, video stopped, no keys for 1 hour.', req);
+}
+// Timeout + lose everything: every session ends (they can sign in again but
+// see the timeout until it's over), the live video and device slot are dropped.
+async function timeoutMember(uid, secs, signOut) {
+  uid = String(uid);
+  const cur = await kv('TTL', K('timeout:' + uid));
+  if (!(cur > secs)) await kv('SET', K('timeout:' + uid), '1', 'EX', secs);
+  await kv('DEL', K('dev:' + uid));
+  if (!signOut) return;
+  await kv('DEL', K('active:' + uid));
+  await kv('HDEL', K('live'), uid);
+}
 const RIP_ACTIONS = /^(Save page|View page source|Developer tools shortcut|Print)/;
 function ripIntent(kind, detail) {
   if (RIP_KINDS[kind]) return RIP_KINDS[kind];
@@ -330,8 +383,9 @@ async function alert(kind, who, detail, req) {
     await kv('LTRIM', K('alerts'), 0, 1999);
     await hist(entry.uid, Object.assign({ type: 'alert' }, entry));
   } catch (e) { /* never break the request because logging failed */ }
-  const hook = env('ALERT_WEBHOOK');
   const why = ripIntent(entry.kind, entry.detail);
+  if (why) { try { await countRip(entry, req); } catch (e) { /* never break the request */ } }
+  const hook = env('ALERT_WEBHOOK');
   if (!hook || !why) return;
   // one Discord alert per member per kind every 10 minutes (no spam)
   try {
@@ -527,7 +581,7 @@ async function requireMember(req, res, opts) {
     json(res, 403, { error: 'blocked' });
     return null;
   }
-  // 10-minute timeout after repeated developer-tools use
+  // timed out (10 min for developer tools, 1 hour for repeated ripping alerts)
   const tl = await kv('TTL', K('timeout:' + s.uid));
   if (tl > 0) { json(res, 403, { error: 'timeout', wait: tl }); return null; }
   if (s.fp && s.fp !== fingerprint(req)) {

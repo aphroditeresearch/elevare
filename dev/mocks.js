@@ -48,8 +48,8 @@ function redis(c) {
       return Array.from(s);
     }
     case 'LPUSH': { const l = has ? store.get(k) : []; l.unshift(c[2]); store.set(k, l); return l.length; }
-    case 'LTRIM': if (has) store.set(k, store.get(k).slice(+c[2], +c[3] + 1)); return 'OK';
-    case 'LRANGE': return has ? store.get(k).slice(+c[2], +c[3] + 1) : [];
+    case 'LTRIM': if (has) store.set(k, store.get(k).slice(+c[2], +c[3] === -1 ? undefined : +c[3] + 1)); return 'OK';
+    case 'LRANGE': return has ? store.get(k).slice(+c[2], +c[3] === -1 ? undefined : +c[3] + 1) : [];
     case 'HSET': { const h = has ? store.get(k) : {}; h[c[2]] = c[3]; store.set(k, h); return 1; }
     case 'HSETNX': { const h = has ? store.get(k) : {}; if (h[c[2]] !== undefined) return 0; h[c[2]] = c[3]; store.set(k, h); return 1; }
     case 'HGET': { const h = has ? store.get(k) : {}; return h[c[2]] === undefined ? null : h[c[2]]; }

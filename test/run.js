@@ -53,6 +53,7 @@ async function t(name, fn) {
 (async () => {
   const ms = await mocks.start(MP); dev.mockEnv(MP, SP);
   process.env.PAYOUT_LOCK = '0';         // on only in its own test below
+  process.env.RIP_TIMEOUT_AFTER = '0';   // on only in its own test below
   const ss = await dev.start(SP);
   const admin = client(), member = client();
   let itemId, vid1;
@@ -1184,7 +1185,52 @@ async function t(name, fn) {
     } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 
+  console.log('Auto-timeout for excessive ripping alerts');
+  await t('3 ripping alerts within an hour: 1-hour timeout, signed out, no video keys', async () => {
+    process.env.RIP_TIMEOUT_AFTER = '3';
+    for (const k of Array.from(mocks.store.keys())) if (/:(ripz|ripc):/.test(k)) mocks.store.delete(k);
+    const flagIt = (kind, d) => member.req('POST', '/api/me', { action: 'flag', kind, detail: d || '' });
+    // everyday things and repeats of the same alert within 10 minutes don't count
+    await flagIt('blocked-action', 'Copy'); await flagIt('screenshot-keys'); await flagIt('no-gpu');
+    await flagIt('blocked-action', 'Developer tools shortcut');
+    await flagIt('blocked-action', 'View page source'); await flagIt('blocked-action', 'Save page');
+    await flagIt('automation');
+    assert.strictEqual((await member.req('GET', '/api/me')).status, 200);
+    await flagIt('vm');
+    const after = await member.req('GET', '/api/me');
+    assert.ok(after.status === 401 || after.status === 403, String(after.status));
+    // signing back in doesn't help: the timeout shows until the hour is up
+    await member.signIn(MEMBER);
+    const me = await member.req('GET', '/api/me');
+    assert.strictEqual(me.status, 403); assert.strictEqual(me.data.error, 'timeout');
+    assert.ok(me.data.wait > 3500 && me.data.wait <= 3600, String(me.data.wait));
+    assert.strictEqual((await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' })).data.error, 'timeout');
+    const al = (await admin.req('GET', '/api/admin?view=alerts')).data;
+    const list = al.alerts || al.items || al;
+    assert.ok(JSON.stringify(list).indexOf('auto-timeout') >= 0);
+    // an admin lifts it
+    assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'untimeout', uid: MEMBER })).status, 200);
+    assert.strictEqual((await member.req('GET', '/api/me')).status, 200);
+    process.env.RIP_TIMEOUT_AFTER = '0';
+  });
+
   console.log('Blocking & role removal');
+  await t('a Discord ID listed in BANNED_USERS (Vercel) is locked out everywhere', async () => {
+    const before = process.env.BANNED_USERS;
+    process.env.BANNED_USERS = '111, ' + MEMBER + ' 222';
+    try {
+      const r = await member.req('GET', '/api/me');
+      assert.ok(r.status === 403 || r.status === 401, String(r.status));
+      assert.strictEqual((await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' })).status >= 400, true);
+      // can't sign back in either
+      assert.notStrictEqual(await member.signIn(MEMBER), '/');
+    } finally {
+      if (before === undefined) delete process.env.BANNED_USERS; else process.env.BANNED_USERS = before;
+    }
+    // off the list: signs in again normally
+    assert.strictEqual(await member.signIn(MEMBER), '/');
+    assert.strictEqual((await member.req('GET', '/api/me')).status, 200);
+  });
   await t('blocked member is locked out and cannot sign back in', async () => {
     await admin.req('POST', '/api/admin', { action: 'block', uid: MEMBER });
     assert.strictEqual((await member.req('GET', '/api/me')).status, 403);
