@@ -2108,6 +2108,52 @@ button.jm-box:hover { border-color: var(--red); }
 .tgp img { flex: none; width: 68px; height: 68px; object-fit: cover;
   border: 1px solid var(--line2); }
 .tgp { padding-right: 36px; }
+/* ---- Watcher: the live Telegram feed ---- */
+.wt { max-width: 860px; margin: 0 auto; padding: 8px 0 70px; }
+.wt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px;
+  padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.wt-live { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+  border: 1px solid rgba(143, 208, 255, .3); color: #8fd0ff;
+  font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .16em; text-transform: uppercase; }
+.wt-live i { width: 7px; height: 7px; border-radius: 50%; background: #5fc3ff;
+  box-shadow: 0 0 10px #5fc3ff; animation: tgpPulse 1.6s ease-in-out infinite; }
+.wt-day { margin: 34px 0 14px; color: var(--muted); font: 600 12px "Chakra Petch", var(--sans);
+  letter-spacing: .14em; text-transform: uppercase; }
+.wt-c { padding: 20px 22px; margin-bottom: 14px;
+  background: linear-gradient(180deg, #0a1016, #070b10); border: 1px solid var(--line2);
+  transition: border-color .3s ease; }
+.wt-c:hover { border-color: rgba(191, 226, 255, .22); }
+.wt-c.fresh { animation: wtIn 1.8s ease both; }
+@keyframes wtIn { 0% { opacity: 0; transform: translateY(-8px);
+  border-color: rgba(143, 208, 255, .7); box-shadow: 0 0 40px -10px rgba(95, 195, 255, .6); }
+  25% { opacity: 1; transform: none; } }
+.wt-ch { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.wt-av { flex: none; width: 36px; height: 36px; display: flex; align-items: center;
+  justify-content: center; background: #0f1c28; border: 1px solid rgba(143, 208, 255, .3);
+  color: #8fd0ff; font: 700 15px "Chakra Petch", var(--sans); }
+.wt-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wt-who b { color: var(--ink); font: 600 14px var(--sans); }
+.wt-who time { color: var(--dim); font: 12px var(--sans); }
+.wt-t { color: #dbe6ef; font: 15px/1.6 var(--sans); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+.wt-t a { color: #9fd6ff; text-decoration: underline; text-underline-offset: 2px; }
+.wt-im { display: grid; gap: 6px; margin-top: 14px; }
+.wt-im.n2 { grid-template-columns: 1fr 1fr; }
+.wt-im span { display: block; overflow: hidden; background: #05080b;
+  border: 1px solid var(--line); cursor: zoom-in; }
+.wt-im img { display: block; width: 100%; max-height: 460px; object-fit: cover;
+  pointer-events: auto; cursor: zoom-in; transition: filter .2s ease; }
+.wt-im.n1 img { object-fit: contain; max-height: 400px; }
+.wt-im.n2 img { aspect-ratio: 4 / 3; }
+.wt-im span:hover img { filter: brightness(1.08); }
+.wt-f { display: flex; gap: 18px; margin-top: 14px; }
+.wt-f a { color: #8fd0ff; font: 600 12px var(--sans); text-decoration: none; }
+.wt-f a:hover { color: #fff; }
+.wt-del { padding: 0; border: 0; background: none; color: var(--muted);
+  font: 600 12px var(--sans); cursor: pointer; }
+.wt-del:hover { color: var(--err); }
+.wt-empty { margin: 50px 0; text-align: center; color: var(--muted); font: 14px var(--sans); }
+.wt-more { display: block; margin: 26px auto 0; }
 .tgp-x { position: absolute; top: 6px; right: 8px; padding: 0 4px; border: 0; background: none;
   color: var(--dim); font: 18px/1 var(--sans); cursor: pointer; }
 .tgp-x:hover { color: var(--ink); }
@@ -2544,6 +2590,7 @@ button.jm-box:hover { border-color: var(--red); }
       <a href="#breakdowns" data-tab="breakdowns">Breakdowns</a>
       <a href="#journal" data-tab="journal">Journal</a>
       <a href="#news" data-tab="news">News</a>
+      <a href="#watcher" data-tab="watcher">Watcher</a>
       <a href="#payouts" data-tab="payouts">Payouts</a>
       <a href="#profile" data-tab="profile">Profile</a>
       <a href="#admin" data-tab="admin" id="nav-admin" hidden>Admin</a>
@@ -2686,6 +2733,19 @@ button.jm-box:hover { border-color: var(--red); }
     </section>
 
     <!-- News: this week's economic calendar -->
+    <section class="pane" id="p-watcher">
+      <div class="wt">
+        <header class="wt-head">
+          <div>
+            <h1 class="nw-h">Watcher</h1>
+            <p class="nw-sub" id="wt-sub"></p>
+          </div>
+          <span class="wt-live" id="wt-live"><i></i>Live</span>
+        </header>
+        <div class="wt-list" id="wt-list"></div>
+        <button class="sb line wt-more" id="wt-more" type="button" hidden>Older posts</button>
+      </div>
+    </section>
     <section class="pane" id="p-news">
       <div class="nw">
         <header class="nw-head">
@@ -3330,7 +3390,8 @@ button.jm-box:hover { border-color: var(--red); }
   function parseHash() {
     var h = (location.hash || '').replace(/^#\/?/, '').split(SEP);
     var tab = h[0] || 'lectures';
-    if (!TAB_KIND[tab] && ['profile', 'admin', 'journal', 'payouts', 'news'].indexOf(tab) < 0) {
+    if (!TAB_KIND[tab] &&
+        ['profile', 'admin', 'journal', 'payouts', 'news', 'watcher'].indexOf(tab) < 0) {
       tab = 'lectures';
     }
     if (tab === 'admin' && !(ME && ME.isAdmin)) tab = 'lectures';
@@ -3357,9 +3418,11 @@ button.jm-box:hover { border-color: var(--red); }
     setCls($('p-journal'), 'on', route.tab === 'journal');
     setCls($('p-payouts'), 'on', route.tab === 'payouts');
     setCls($('p-news'), 'on', route.tab === 'news');
+    setCls($('p-watcher'), 'on', route.tab === 'watcher');
     if (route.tab !== 'payouts') $('lb-modal').hidden = true;
     hiddenmark();
     if (route.tab === 'news') renderNews();
+    if (route.tab === 'watcher') wtLoad(true);
     if (route.tab === 'payouts') renderBoard();
     if (route.tab === 'journal') renderJournal();
     setCls($('p-admin'), 'on', route.tab === 'admin');
@@ -5609,6 +5672,9 @@ button.jm-box:hover { border-color: var(--red); }
       w.appendChild(g);
     }
     var foot = el('div', 'nt-tg-f');
+    var wl = el('a', 'nt-tg-o', 'Watcher feed'); wl.href = '#watcher';
+    wl.addEventListener('click', function () { ntShow(false); });
+    foot.appendChild(wl);
     if (n.url) {
       var og = el('a', 'nt-tg-o', 'Open in Telegram'); og.href = n.url;
       og.target = '_blank'; og.rel = 'noopener noreferrer';
@@ -5630,10 +5696,125 @@ button.jm-box:hover { border-color: var(--red); }
     a.appendChild(w);
     return a;
   }
+  // ---------- the Watcher tab: the whole Telegram feed, live ----------
+  var WT = { posts: [], next: null, busy: false, src: null, seen: {}, first: true };
+  function wtDay(t) {
+    var d = new Date(t), now = new Date();
+    var k = function (x) { return x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate(); };
+    var y = new Date(now.getTime() - 86400000);
+    if (k(d) === k(now)) return 'Today';
+    if (k(d) === k(y)) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  }
+  function wtCard(p, fresh) {
+    var c = el('article', 'wt-c' + (fresh ? ' fresh' : ''));
+    var h = el('header', 'wt-ch');
+    h.appendChild(el('span', 'wt-av', (p.title || 'T').charAt(0).toUpperCase()));
+    var who = el('div', 'wt-who');
+    who.appendChild(el('b', null, p.title + (p.by ? '  \u00b7  ' + p.by : '')));
+    var tm = el('time', null, new Date(p.t).toLocaleTimeString([], { hour: 'numeric',
+      minute: '2-digit' }) + '  \u00b7  ' + jAgo(p.t));
+    tm.setAttribute('datetime', new Date(p.t).toISOString());
+    who.appendChild(tm);
+    h.appendChild(who);
+    c.appendChild(h);
+    if (p.body) { var t = el('div', 'wt-t'); tgText(t, p.body); c.appendChild(t); }
+    if (p.imgs && p.imgs.length) {
+      var g = el('div', 'wt-im n' + Math.min(p.imgs.length, 2));
+      p.imgs.forEach(function (id, i) {
+        var sp = el('span'), im = el('img'); im.alt = 'Photo ' + (i + 1); im.draggable = false;
+        sp.appendChild(im); tgImg(id, im);
+        sp.addEventListener('click', function () { tgOpen(p, i); });
+        g.appendChild(sp);
+      });
+      c.appendChild(g);
+    }
+    var f = el('footer', 'wt-f');
+    if (p.url) {
+      var a = el('a', null, 'Open in Telegram'); a.href = p.url;
+      a.target = '_blank'; a.rel = 'noopener noreferrer'; f.appendChild(a);
+    }
+    if (ME.isAdmin) {
+      var del = el('button', 'wt-del', 'Remove from site'); del.type = 'button';
+      del.addEventListener('click', function () {
+        if (del.textContent !== 'Sure?') { del.textContent = 'Sure?'; return; }
+        api('POST', '/api/telegram', { action: 'del', id: p.id }, function (st) {
+          if (st !== 200) return;
+          WT.posts = WT.posts.filter(function (x) { return x !== p; }); wtDraw();
+        });
+      });
+      f.appendChild(del);
+    }
+    if (f.firstChild) c.appendChild(f);
+    return c;
+  }
+  function wtDraw(freshIds) {
+    var host = $('wt-list'); clear(host);
+    $('wt-sub').textContent = WT.src ? 'Live from ' + WT.src.name +
+      '  \u00b7  new posts appear here on their own' : '';
+    if (!WT.posts.length) {
+      host.appendChild(el('p', 'wt-empty', WT.src ? 'No posts yet.' :
+        'The live feed isn\u2019t switched on yet.'));
+      $('wt-more').hidden = true;
+      return;
+    }
+    var day = '';
+    WT.posts.forEach(function (p) {
+      var d = wtDay(p.t);
+      if (d !== day) { day = d; host.appendChild(el('h2', 'wt-day', d)); }
+      host.appendChild(wtCard(p, freshIds && freshIds[p.id]));
+    });
+    $('wt-more').hidden = WT.next === null;
+  }
+  // reset: newest page (merging in anything new); otherwise the next older page
+  function wtLoad(reset) {
+    if (WT.busy || !ME) return;
+    if (reset && !WT.posts.length) {
+      clear($('wt-list')); $('wt-list').appendChild(el('p', 'wt-empty', 'Loading\u2026'));
+    }
+    WT.busy = true;
+    api('POST', '/api/telegram', { action: 'feed', from: reset ? 0 : WT.next || 0 },
+      function (st, d) {
+      WT.busy = false;
+      if (st !== 200) {
+        if (!WT.posts.length) {
+          clear($('wt-list'));
+          $('wt-list').appendChild(el('p', 'wt-empty', 'Couldn\u2019t load the feed.'));
+        }
+        return;
+      }
+      WT.src = d.source;
+      var fresh = {};
+      if (reset) {
+        var have = {};
+        WT.posts.forEach(function (p) { have[p.id] = 1; });
+        d.posts.forEach(function (p) { if (!have[p.id] && !WT.first) fresh[p.id] = 1; });
+        // keep older pages already loaded below the newest one
+        var top = {}; d.posts.forEach(function (p) { top[p.id] = 1; });
+        var last = d.posts.length ? d.posts[d.posts.length - 1].t : 0;
+        WT.posts = d.posts.concat(WT.posts.filter(function (p) {
+          return !top[p.id] && p.t < last;
+        }));
+        if (WT.first || WT.next === null) WT.next = d.next;
+        WT.first = false;
+      } else {
+        var seen = {}; WT.posts.forEach(function (p) { seen[p.id] = 1; });
+        WT.posts = WT.posts.concat(d.posts.filter(function (p) { return !seen[p.id]; }));
+        WT.next = d.next;
+      }
+      if (route.tab === 'watcher') wtDraw(fresh);
+    });
+  }
+  $('wt-more').addEventListener('click', function () { wtLoad(false); });
+  setInterval(function () {
+    if (ME && route.tab === 'watcher' && !document.hidden) wtLoad(true);
+  }, 20000);
+
   var TGP = null;
   function tgPop(n) {
     // never over a playing video (keeps its recording protection on)
     if (hasCls($('player'), 'playing') && TAB_KIND[route.tab]) return;
+    if (route.tab === 'watcher') return;            // it lands right in front of them
     if (TGP && TGP.parentNode) TGP.parentNode.removeChild(TGP);
     var c = el('div', 'tgp'); c.setAttribute('data-lvr', '1');
     c.setAttribute('role', 'status');
@@ -5657,7 +5838,7 @@ button.jm-box:hover { border-color: var(--red); }
       setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 360);
     }
     x.addEventListener('click', function (e) { e.stopPropagation(); gone(); });
-    c.addEventListener('click', function (e) { e.stopPropagation(); gone(); ntShow(true); });
+    c.addEventListener('click', function (e) { e.stopPropagation(); gone(); go('watcher'); });
     c.addEventListener('mouseenter', function () { clearTimeout(c.t); });
     c.addEventListener('mouseleave', function () { c.t = setTimeout(gone, 6000); });
     c.t = setTimeout(gone, 12000);
@@ -5734,6 +5915,7 @@ button.jm-box:hover { border-color: var(--red); }
           admRender();
         }
         if (/content/.test(kinds)) refreshMe();
+        if (/telegram/.test(kinds) && route.tab === 'watcher') wtLoad(true);
       }
       // something new arrived while the page was open
       if (!first && fresh.length && !NT.open) {

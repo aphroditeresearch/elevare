@@ -1078,6 +1078,15 @@ async function t(name, fn) {
     assert.strictEqual(p[0].body, 'Gold at a record high\n\nhttps://watcherguru.com/');
     assert.strictEqual(mocks.tgweb.hits, hits + 1);
   });
+  await t('the Watcher tab lists the whole feed, newest first, with its source', async () => {
+    const r = await member.req('POST', '/api/telegram', { action: 'feed' });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.source.name, 'Watcher Guru');
+    assert.strictEqual(r.data.source.url, 'https://t.me/WatcherGuru');
+    assert.ok(r.data.posts.length >= 3 && /Gold/.test(r.data.posts[0].body), JSON.stringify(r.data.posts[0]));
+    assert.ok(r.data.posts[0].t >= r.data.posts[1].t);
+    assert.strictEqual(r.data.next, null);
+  });
 
   console.log('Blocking & role removal');
   await t('blocked member is locked out and cannot sign back in', async () => {

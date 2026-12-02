@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const L = require('./_lib');
 
 const KEEP = 30 * 86400;            // posts and photos stay 30 days
-const FEED_MAX = 60;
+const FEED_MAX = 400;               // the Watcher tab scrolls back through these
 const PHOTO_MAX = 520000;           // bytes; keeps each photo one small Redis value
 
 const token = () => L.env('TELEGRAM_BOT_TOKEN', '');
@@ -318,6 +318,24 @@ module.exports = async function (req, res) {
       const image = await L.kv('GET', L.K('tg:img:' + b.id));
       if (!image) return L.json(res, 404, { error: 'gone' });
       return L.json(res, 200, { image });
+    }
+    // the Watcher tab: the whole feed, newest first, 30 at a time
+    if (b.action === 'feed') {
+      if (!(await L.rateLimit('tgfeed:' + s.uid, 120, 300))) return L.json(res, 429, { error: 'slow' });
+      await maybePull();
+      const from = Math.max(0, Math.min(FEED_MAX, parseInt(b.from, 10) || 0));
+      const ids = (await L.kv('LRANGE', L.K('tg:feed'), from, from + 29)) || [];
+      const gone = (await L.kv('SMEMBERS', L.K('tg:del'))) || [];
+      const keep = ids.filter(id => gone.indexOf(id) < 0);
+      const vals = keep.length ? ((await L.kv('MGET', ...keep.map(id => L.K('tg:pc:' + id)))) || []) : [];
+      const posts = vals.map(parse).filter(Boolean).map(p => ({ id: p.id, t: p.t,
+        title: p.chat || 'Telegram', by: p.by || '', body: p.text || '', imgs: p.imgs || [],
+        url: p.url || '' }));
+      const src = parse(await L.kv('GET', L.K('tg:src')));
+      const chat = parse(await L.kv('GET', L.K('tg:chat')));
+      return L.json(res, 200, { posts, next: ids.length === 30 ? from + 30 : null,
+        source: src ? { name: src.title || src.name, url: 'https://t.me/' + src.name } :
+          chat ? { name: chat.title, url: '' } : null });
     }
     if (!s.admin) return L.json(res, 403, { error: 'admin' });
     if (b.action === 'status') return L.json(res, 200, await status(req));
