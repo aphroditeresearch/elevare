@@ -24,6 +24,9 @@ function mockEnv(mockPort, port) {
     VDOCIPHER_API: 'http://127.0.0.1:' + mockPort + '/vdo',
     IPINFO_TOKEN: 'dev', IPINFO_API: 'http://127.0.0.1:' + mockPort + '/ipinfo',
     NEWS_API: 'http://127.0.0.1:' + mockPort + '/news',
+    TELEGRAM_API: 'http://127.0.0.1:' + mockPort + '/tg',
+    TELEGRAM_BOT_TOKEN: 'test-bot',
+    TELEGRAM_WEB: 'http://127.0.0.1:' + mockPort + '/tgweb',
     DISCORD_REDIRECT_URI: 'http://localhost:' + port + '/api/callback'
   });
 }

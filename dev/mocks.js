@@ -75,6 +75,40 @@ function start(port) {
       // ---- Upstash ----
       if (p === '/redis') return send(res, 200, { result: redis(JSON.parse(raw)) });
       if (p === '/hook') { hooks.push(JSON.parse(raw)); res.writeHead(204); return res.end(); }
+      // ---- Telegram public channel page (t.me/s/<name>) ----
+      if (p.indexOf('/tgweb/img/') === 0) {
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+        return res.end(tg.files[p.split('/').pop()] || Buffer.from([255, 216, 255, 9, 9, 9]));
+      }
+      if (p.indexOf('/tgweb/s/') === 0) {
+        tgweb.hits++;
+        const name = decodeURIComponent(p.slice(9));
+        if (name.toLowerCase() !== 'watcherguru') { res.writeHead(302, { Location: '/' }); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(tgPage('http://127.0.0.1:' + srv.address().port + '/tgweb'));
+      }
+      // ---- Telegram Bot API ----
+      if (p.indexOf('/tg/file/') === 0) {
+        const f = tg.files[p.split('/').pop()];
+        if (!f) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(f);
+      }
+      const tm = /^\/tg\/bot([^/]+)\/(\w+)$/.exec(p);
+      if (tm) {
+        const a = raw ? JSON.parse(raw) : {}; tg.calls.push([tm[2], a]);
+        if (tm[1] !== tg.token) return send(res, 401, { ok: false, description: 'Unauthorized' });
+        const ok = result => send(res, 200, { ok: true, result });
+        switch (tm[2]) {
+          case 'getMe': return ok({ id: 777, is_bot: true, username: 'lvr_live_bot' });
+          case 'setWebhook': tg.hook = a; return ok(true);
+          case 'deleteWebhook': tg.hook = null; return ok(true);
+          case 'getWebhookInfo': return ok({ url: tg.hook ? tg.hook.url : '', pending_update_count: 0 });
+          case 'getChatAdministrators': return ok(tg.admins.map(id => ({ status: 'administrator', user: { id: +id } })));
+          case 'getFile': return ok({ file_id: a.file_id, file_path: 'photos/' + a.file_id + '.jpg' });
+          case 'sendMessage': tg.sent.push(a); return ok({ message_id: 1 });
+          default: return send(res, 404, { ok: false, description: 'Not Found' });
+        }
+      }
       if (p.indexOf('/news/') === 0) {
         news.hits++;
         if (news.down) return send(res, 503, { error: 'down' });
@@ -171,6 +205,32 @@ function start(port) {
 
 // a sample week for the Forex Factory feed: Monday of this week (New York)
 const news = { hits: 0, down: false };
+// t.me/s/WatcherGuru as it really comes back (markup copied Dec 2026)
+const tgweb = { hits: 0, posts: [] };
+function tgMsg(base, x) {
+  const photos = (x.photos || []).map((f, i) => '<a class="tgme_widget_message_photo_wrap 58017' + i +
+    ' 1350_46" href="https://t.me/WatcherGuru/' + x.id + '" style="width:800px;background-image:url(\'' +
+    base + '/img/' + f + '\')"> <div class="tgme_widget_message_photo" style="padding-top:75%"></div> </a>').join('');
+  return '<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message' +
+    ' text_not_supported_wrap js-widget_message" data-post="WatcherGuru/' + x.id + '"> <div' +
+    ' class="tgme_widget_message_user"><a href="https://t.me/WatcherGuru"><i class="tgme_widget_message_user_photo' +
+    ' bgcolor1" data-content="W"><img src="https://cdn1.telesco.pe/file/avatar.jpg"></i></a></div>' +
+    ' <div class="tgme_widget_message_bubble"> <div class="tgme_widget_message_author accent_color"><a' +
+    ' class="tgme_widget_message_owner_name" href="https://t.me/WatcherGuru"><span dir="auto">Watcher' +
+    ' Guru</span></a></div> ' + photos + '<div class="tgme_widget_message_text js-message_text" dir="auto">' +
+    x.html + '</div> <div class="tgme_widget_message_footer compact js-message_footer"> <div' +
+    ' class="tgme_widget_message_info short js-message_info"> <span class="tgme_widget_message_views">36.5K' +
+    '</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date"' +
+    ' href="https://t.me/WatcherGuru/' + x.id + '"><time datetime="' + x.at + '" class="time">17:05</time>' +
+    '</a></span> </div> </div> </div> </div></div>';
+}
+function tgPage(base) {
+  return '<!DOCTYPE html><html><head><title>Watcher Guru \u2013 Telegram</title></head><body>' +
+    '<div class="tgme_channel_info_header_title"><span dir="auto">Watcher Guru</span></div>' +
+    '<section class="tgme_channel_history js-message_history">' +
+    tgweb.posts.map(x => tgMsg(base, x)).join('') + '</section></body></html>';
+}
+const tg = { token: 'test-bot', admins: ['501'], hook: null, sent: [], calls: [], files: {} };
 function newsWeek() {
   const now = new Date();
   const mon = new Date(now); mon.setUTCHours(0, 0, 0, 0);
@@ -196,4 +256,4 @@ function newsWeek() {
     { title: 'Bad <b>row</b>', country: 'x', date: 'nope', impact: 'Huge' }
   ];
 }
-module.exports = { start, users, videos, deleted, otps, hooks, store, ACCESS, news };
+module.exports = { start, users, videos, deleted, otps, hooks, store, ACCESS, news, tg, tgweb };

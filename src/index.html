@@ -2051,6 +2051,66 @@ button.jm-box:hover { border-color: var(--red); }
 .nt-tx em { color: var(--dim); font: normal 11px var(--sans); }
 .nt-empty { margin: 0; padding: 30px 18px; text-align: center; color: var(--muted);
   font: 13px var(--sans); }
+/* Telegram live posts in the bell */
+.nt-p { width: 420px; }
+.nt-i.k-telegram { cursor: default; }
+.nt-i.k-telegram:hover { background: none; }
+.nt-i.k-telegram.new:hover { background: rgba(44, 158, 240, .09); }
+.k-telegram .nt-ic { color: #8fd0ff; }
+.nt-tg { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1;
+  font: 13px/1.5 var(--sans); }
+.nt-tg-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.nt-tg-h b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.nt-tg-h i { overflow: hidden; color: var(--muted); font-style: normal; font-size: 12px;
+  white-space: nowrap; text-overflow: ellipsis; }
+.nt-tg-h em { margin-left: auto; flex: none; color: var(--dim); font: normal 11px var(--sans); }
+.nt-tg-t { color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nt-tg-t.clamp { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical; }
+.nt-tg-t a { color: #9fd6ff; text-decoration: underline; text-underline-offset: 2px; }
+.nt-tg-more, .nt-tg-del { align-self: flex-start; padding: 0; border: 0; background: none;
+  color: var(--muted); font: 600 11px var(--sans); cursor: pointer; }
+.nt-tg-more:hover { color: var(--ink); }
+.nt-tg-f { display: flex; gap: 16px; align-items: center; }
+.nt-tg-f:empty { display: none; }
+.nt-tg-o { color: #8fd0ff; font: 600 11px var(--sans); text-decoration: none; }
+.nt-tg-o:hover { color: #fff; }
+.nt-tg-del:hover { color: var(--err); }
+.nt-tg-im { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin-top: 2px; }
+.nt-tg-im.n1 { grid-template-columns: 1fr; }
+.nt-tg-im span { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden;
+  background: #0b1219; border: 1px solid var(--line); cursor: zoom-in; }
+.nt-tg-im img { width: 100%; height: 100%; object-fit: cover; display: block;
+  pointer-events: auto; cursor: zoom-in; transition: filter .2s ease; }
+.nt-tg-im span:hover img { filter: brightness(1.1); }
+.nt-tg-im b { position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; background: rgba(4, 8, 12, .6); color: #fff;
+  font: 600 18px "Chakra Petch", var(--sans); pointer-events: none; }
+/* a new Telegram post while the site is open */
+.tgp { position: fixed; right: 22px; bottom: 22px; z-index: 780; width: 360px; display: flex;
+  gap: 12px; padding: 14px 16px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(12, 19, 27, .97), rgba(7, 11, 16, .97));
+  border: 1px solid rgba(143, 208, 255, .28);
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .9), 0 0 40px -18px rgba(120, 190, 255, .5);
+  animation: tgpIn .45s cubic-bezier(.2, .7, .2, 1) both; }
+.tgp.out { animation: tgpOut .35s ease both; }
+@keyframes tgpIn { from { opacity: 0; transform: translateY(14px); } }
+@keyframes tgpOut { to { opacity: 0; transform: translateY(10px); } }
+.tgp-tx { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.tgp-k { color: #8fd0ff; font: 600 10px "Chakra Petch", var(--sans); letter-spacing: .14em; }
+.tgp-k i { display: inline-block; width: 6px; height: 6px; margin-right: 7px;
+  border-radius: 50%; background: #5fc3ff; box-shadow: 0 0 10px #5fc3ff;
+  animation: tgpPulse 1.6s ease-in-out infinite; vertical-align: 1px; }
+@keyframes tgpPulse { 50% { opacity: .35; } }
+.tgp-tx b { color: var(--ink); font: 600 13px var(--sans); }
+.tgp-tx span { color: var(--soft); font: 13px/1.45 var(--sans); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.tgp img { flex: none; width: 68px; height: 68px; object-fit: cover;
+  border: 1px solid var(--line2); }
+.tgp { padding-right: 36px; }
+.tgp-x { position: absolute; top: 6px; right: 8px; padding: 0 4px; border: 0; background: none;
+  color: var(--dim); font: 18px/1 var(--sans); cursor: pointer; }
+.tgp-x:hover { color: var(--ink); }
 /* ---- news: this week's calendar, in New York and London time ---- */
 .nw { max-width: 1180px; margin: 0 auto; padding: 8px 0 60px; }
 .nw-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px; }
@@ -2289,6 +2349,18 @@ button.jm-box:hover { border-color: var(--red); }
 /* admin forensics */
 .fx { display: grid; gap: 22px; margin-top: 26px; }
 .fx-box h3 { margin-top: 0; }
+.tga-h { margin: 26px 0 4px; color: var(--ink); font: 600 15px var(--sans); }
+.tga ol { margin: 14px 0 0; padding-left: 20px; color: var(--soft); font: 14px/1.7 var(--sans); }
+.tga ol b { color: var(--ink); font-weight: 600; }
+.tga code { padding: 1px 6px; background: #0b1219; border: 1px solid var(--line);
+  color: #dff0ff; font: 13px ui-monospace, Menlo, monospace; user-select: all; }
+.tga-st { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 14px 0 4px;
+  color: var(--soft); font: 13px var(--sans); }
+.tga-st b { color: var(--ink); font-weight: 600; }
+.tga-st .ok { color: #7fe0a8; } .tga-st .no { color: var(--err); }
+.tga-code { margin: 16px 0 0; padding: 16px 18px; background: #0b1219;
+  border: 1px solid rgba(143, 208, 255, .3); color: var(--soft); font: 14px var(--sans); }
+.tga-code code { font-size: 18px; padding: 4px 10px; }
 .fx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
 .fx-row .apo-note { flex: 1 1 260px; min-width: 0; }
 .fx-gain { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
@@ -2730,6 +2802,7 @@ button.jm-box:hover { border-color: var(--red); }
           <button type="button" data-a="payouts">Payouts</button>
           <button type="button" data-a="journals">Journals</button>
           <button type="button" data-a="forensics">Forensics</button>
+          <button type="button" data-a="telegram">Telegram</button>
         </div>
       </div>
       <div id="adm-body"></div>
@@ -5468,8 +5541,129 @@ button.jm-box:hover { border-color: var(--red); }
     announce: 'M4 10v4h3l5 4V6L7 10H4zm12-1.5a4 4 0 010 7',
     'payout-new': 'M12 3v18M7 8h7a3 3 0 010 6H8a3 3 0 000 6h9',
     'payout-ok': 'M4 12.5l5 5L20 6.5',
-    'payout-no': 'M6 6l12 12M18 6L6 18'
+    'payout-no': 'M6 6l12 12M18 6L6 18',
+    telegram: 'M21 4L3 11.5l6.5 2.2L11.8 21l3.4-4.6 4.6 3.4z'
   };
+  // ---------- Telegram live posts ----------
+  var TGI = {}, TGI_WAIT = {};
+  function tgImg(id, node) {
+    if (TGI[id]) { node.src = TGI[id]; return; }
+    if (TGI_WAIT[id]) { TGI_WAIT[id].push(node); return; }
+    TGI_WAIT[id] = [node];
+    api('POST', '/api/telegram', { action: 'img', id: id }, function (st, d) {
+      var w = TGI_WAIT[id] || []; delete TGI_WAIT[id];
+      if (st !== 200 || !d.image) return;
+      TGI[id] = d.image;
+      w.forEach(function (n) { n.src = d.image; });
+    });
+  }
+  // plain text with the links made clickable
+  function tgText(host, text) {
+    var re = /\bhttps?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/g, at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) host.appendChild(document.createTextNode(text.slice(at, m.index)));
+      var a = el('a', null, m[0]); a.href = m[0];
+      a.target = '_blank'; a.rel = 'noopener noreferrer';
+      host.appendChild(a);
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) host.appendChild(document.createTextNode(text.slice(at)));
+  }
+  function tgOpen(n, i) {
+    var srcs = n.imgs.map(function (id) { return TGI[id] || ''; });
+    if (!srcs[i]) { toast('Still loading that picture.'); return; }
+    jGallery(srcs[i], srcs);
+  }
+  function tgItem(n) {
+    var a = el('div', 'nt-i k-telegram' + (n.t > NT.seenAt ? ' new' : ''));
+    var ic = el('span', 'nt-ic');
+    ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+      ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"' +
+      ' aria-hidden="true"><path d="' + NT_ICON.telegram + '"/></svg>';
+    a.appendChild(ic);
+    var w = el('div', 'nt-tg'), h = el('div', 'nt-tg-h');
+    h.appendChild(el('b', null, n.title));
+    if (n.by) h.appendChild(el('i', null, n.by));
+    h.appendChild(el('em', null, jAgo(n.t)));
+    w.appendChild(h);
+    if (n.body) {
+      var t = el('div', 'nt-tg-t clamp'); tgText(t, n.body); w.appendChild(t);
+      if (n.body.length > 260 || n.body.split('\n').length > 6) {
+        var more = el('button', 'nt-tg-more', 'Show more'); more.type = 'button';
+        more.addEventListener('click', function () {
+          var on = hasCls(t, 'clamp'); setCls(t, 'clamp', !on);
+          more.textContent = on ? 'Show less' : 'Show more';
+        });
+        w.appendChild(more);
+      }
+    }
+    if (n.imgs && n.imgs.length) {
+      var g = el('div', 'nt-tg-im n' + Math.min(n.imgs.length, 2));
+      n.imgs.slice(0, 4).forEach(function (id, i) {
+        var sp = el('span'), im = el('img'); im.alt = 'Photo ' + (i + 1); im.draggable = false;
+        sp.appendChild(im); tgImg(id, im);
+        if (i === 3 && n.imgs.length > 4) sp.appendChild(el('b', null, '+' + (n.imgs.length - 4)));
+        sp.addEventListener('click', function () { tgOpen(n, i); });
+        g.appendChild(sp);
+      });
+      w.appendChild(g);
+    }
+    var foot = el('div', 'nt-tg-f');
+    if (n.url) {
+      var og = el('a', 'nt-tg-o', 'Open in Telegram'); og.href = n.url;
+      og.target = '_blank'; og.rel = 'noopener noreferrer';
+      foot.appendChild(og);
+    }
+    w.appendChild(foot);
+    if (ME.isAdmin) {
+      var del = el('button', 'nt-tg-del', 'Remove from site'); del.type = 'button';
+      del.addEventListener('click', function () {
+        if (del.textContent !== 'Sure?') { del.textContent = 'Sure?'; return; }
+        api('POST', '/api/telegram', { action: 'del', id: n.tgid }, function (st) {
+          if (st === 200) {
+            NT.items = NT.items.filter(function (x) { return x !== n; }); ntDraw();
+          }
+        });
+      });
+      foot.appendChild(del);
+    }
+    a.appendChild(w);
+    return a;
+  }
+  var TGP = null;
+  function tgPop(n) {
+    // never over a playing video (keeps its recording protection on)
+    if (hasCls($('player'), 'playing') && TAB_KIND[route.tab]) return;
+    if (TGP && TGP.parentNode) TGP.parentNode.removeChild(TGP);
+    var c = el('div', 'tgp'); c.setAttribute('data-lvr', '1');
+    c.setAttribute('role', 'status');
+    var tx = el('div', 'tgp-tx');
+    var k = el('span', 'tgp-k'); k.appendChild(el('i')); k.appendChild(
+      document.createTextNode('LIVE  \u00b7  ' + n.title.toUpperCase()));
+    tx.appendChild(k);
+    if (n.by) tx.appendChild(el('b', null, n.by));
+    tx.appendChild(el('span', null, n.body || (n.imgs.length > 1 ? n.imgs.length + ' photos' :
+      'Photo')));
+    c.appendChild(tx);
+    if (n.imgs && n.imgs.length) {
+      var im = el('img'); im.alt = ''; im.draggable = false; tgImg(n.imgs[0], im);
+      c.appendChild(im);
+    }
+    var x = el('button', 'tgp-x', '\u00d7'); x.type = 'button';
+    x.setAttribute('aria-label', 'Dismiss');
+    c.appendChild(x);
+    function gone() {
+      clearTimeout(c.t); setCls(c, 'out', true);
+      setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 360);
+    }
+    x.addEventListener('click', function (e) { e.stopPropagation(); gone(); });
+    c.addEventListener('click', function (e) { e.stopPropagation(); gone(); ntShow(true); });
+    c.addEventListener('mouseenter', function () { clearTimeout(c.t); });
+    c.addEventListener('mouseleave', function () { c.t = setTimeout(gone, 6000); });
+    c.t = setTimeout(gone, 12000);
+    document.body.appendChild(c);
+    TGP = c;
+  }
   function ntLink(n) {
     if (n.href) return n.href;
     if (!n.tab) return '';
@@ -5492,6 +5686,7 @@ button.jm-box:hover { border-color: var(--red); }
       return;
     }
     NT.items.forEach(function (n) {
+      if (n.kind === 'telegram') { host.appendChild(tgItem(n)); return; }
       var link = ntLink(n);
       var a = el('a', 'nt-i' + (n.t > NT.seenAt ? ' new' : '') + ' k-' + n.kind);
       a.href = link || '#';
@@ -5542,8 +5737,13 @@ button.jm-box:hover { border-color: var(--red); }
       }
       // something new arrived while the page was open
       if (!first && fresh.length && !NT.open) {
-        toast(fresh.length === 1 ? fresh[0].title + (fresh[0].body ? ': ' +
-          fresh[0].body : '') : fresh.length + ' new notifications');
+        var tgs = fresh.filter(function (n) { return n.kind === 'telegram'; });
+        var rest = fresh.filter(function (n) { return n.kind !== 'telegram'; });
+        if (tgs.length) tgPop(tgs[0]);
+        if (rest.length) {
+          toast(rest.length === 1 ? rest[0].title + (rest[0].body ? ': ' +
+            rest[0].body : '') : rest.length + ' new notifications');
+        }
       }
     });
   }
@@ -5555,6 +5755,7 @@ button.jm-box:hover { border-color: var(--red); }
     if (!on) return;
     NT.seenAt = NT.readAt;
     ntDraw();
+    ntPoll();                                  // freshest list while it's open
     if (NT.unread) {
       NT.unread = 0; ntPaint();
       api('POST', '/api/notify', { action: 'read' }, function (st) {
@@ -5570,7 +5771,7 @@ button.jm-box:hover { border-color: var(--red); }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && NT.open) { ntShow(false); $('nt-b').focus(); }
   });
-  setInterval(ntPoll, 45000);
+  setInterval(ntPoll, 20000);         // Telegram coverage lands within ~20s
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) ntPoll();
   });
@@ -6195,6 +6396,7 @@ button.jm-box:hover { border-color: var(--red); }
     if (ADM.tab === 'payouts') admPayouts(host);
     if (ADM.tab === 'journals') admJournals(host);
     if (ADM.tab === 'forensics') admForensics(host);
+    if (ADM.tab === 'telegram') admTelegram(host);
   }
 
   function admContent(host) {
@@ -8051,6 +8253,113 @@ button.jm-box:hover { border-color: var(--red); }
     }
     g.putImageData(d, 0, 0);
   }
+  // ---------- admin: Telegram group -> site ----------
+  function admTelegram(host) {
+    var box = el('section', 'abox fx-box tga');
+    box.appendChild(el('h3', null, 'Telegram live feed'));
+    box.appendChild(el('p', 'note', 'New posts (text, links and photos) show up in every' +
+      ' member\u2019s bell within about 20 seconds, with a pop-up if they\u2019re on the site,' +
+      ' and a link back to the original post.'));
+    // a public channel: nothing to install
+    var ch = el('div');
+    ch.appendChild(el('h4', 'tga-h', 'Public channel'));
+    var chs = el('p', 'note'); ch.appendChild(chs);
+    var crow = el('div', 'fx-row');
+    var cin = el('input', 'apo-note'); cin.type = 'text'; cin.placeholder = 'e.g. WatcherGuru';
+    cin.setAttribute('aria-label', 'Telegram channel');
+    crow.appendChild(cin);
+    var cgo = btn('Use channel', '', function () {
+      cgo.disabled = true;
+      api('POST', '/api/telegram', { action: 'source', name: cin.value }, function (s2, d) {
+        cgo.disabled = false;
+        if (s2 !== 200) {
+          toast(d && d.error === 'name' ? 'That isn\u2019t a channel name.' :
+            'Couldn\u2019t read that channel. It has to be public (t.me/s/name opens).');
+          return;
+        }
+        toast('Now following ' + d.src.title + (d.added ? ': ' + d.added + ' recent posts in.' :
+          '.'));
+        draw(d);
+      });
+    });
+    crow.appendChild(cgo);
+    ch.appendChild(crow);
+    box.appendChild(ch);
+    box.appendChild(el('h4', 'tga-h', 'Or your own group, through a bot'));
+    box.appendChild(el('p', 'note', 'Only posts by the group\u2019s admins come through.'));
+    var st = el('div', 'tga-st'); st.appendChild(el('span', 'pmuted', 'Checking\u2026'));
+    box.appendChild(st);
+    var steps = el('ol'); box.appendChild(steps);
+    var out = el('div'); box.appendChild(out);
+    host.appendChild(box);
+    function step(html) { var li = el('li'); li.innerHTML = html; steps.appendChild(li); }
+    function call(body, cb) {
+      api('POST', '/api/telegram', body, function (s2, d) {
+        if (s2 !== 200) {
+          toast(d && d.error === 'no_token' ? 'Add TELEGRAM_BOT_TOKEN in Vercel first.' :
+            d && d.detail ? 'Telegram said: ' + d.detail : 'Couldn\u2019t reach Telegram.');
+          return;
+        }
+        cb(d);
+      });
+    }
+    function draw(d) {
+      clear(st); clear(steps); clear(out);
+      chs.textContent = d.src ? 'Following ' + d.src.title + ' (t.me/' + d.src.name + ').' :
+        'Any public channel works, like the WatcherGuru channel. Nothing to install.';
+      if (!cin.value) cin.value = d.src ? d.src.name : 'WatcherGuru';
+      function item(label, val, ok) {
+        var sp = el('span'); sp.appendChild(document.createTextNode(label + ' '));
+        sp.appendChild(el('b', ok === undefined ? null : ok ? 'ok' : 'no', val));
+        st.appendChild(sp);
+      }
+      item('Bot:', !d.token ? 'no token' : d.err ? 'token rejected' : '@' + (d.bot || '?'),
+        !!(d.token && !d.err));
+      item('Webhook:', d.hooked ? 'on' : 'off', !!d.hooked);
+      item('Group:', d.chat ? d.chat.title : 'not linked', !!d.chat);
+      if (d.lastError) item('Last error:', d.lastError, false);
+      step('In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, and copy the' +
+        ' token it gives you.');
+      step('In Vercel, add <code>TELEGRAM_BOT_TOKEN</code> with that token (Production)' +
+        ' and redeploy.');
+      step('Add the bot to your group and make it an <b>admin</b>, so it can read' +
+        ' every post.');
+      step('Press <b>Connect</b> below, then post the code it shows in the group.');
+      var row = el('div', 'fx-row');
+      row.appendChild(btn(d.chat ? 'Reconnect' : 'Connect', '', function () {
+        call({ action: 'connect' }, function (r) {
+          draw(r);
+          var c = el('p', 'tga-code');
+          c.appendChild(document.createTextNode('Post this in the Telegram group within' +
+            ' 30 minutes:  '));
+          c.appendChild(el('code', null, '/link ' + r.code));
+          out.appendChild(c);
+          waitLink(0);
+        });
+      }));
+      if (d.chat || d.src) {
+        var un = btn('Stop the feed', 'red', function () {
+          if (un.textContent !== 'Sure?') { un.textContent = 'Sure?'; return; }
+          call({ action: 'unlink' }, function () { load(); });
+        });
+        row.appendChild(un);
+      }
+      out.appendChild(row);
+    }
+    // after Connect: notice the moment the group is linked
+    function waitLink(n) {
+      if (n > 120 || route.tab !== 'admin' || ADM.tab !== 'telegram') return;
+      setTimeout(function () {
+        api('POST', '/api/telegram', { action: 'status' }, function (s2, d) {
+          if (s2 === 200 && d.chat) { draw(d); toast('Linked to ' + d.chat.title + '.'); }
+          else waitLink(n + 1);
+        });
+      }, 4000);
+    }
+    function load() { call({ action: 'status' }, draw); }
+    load();
+  }
+
   function admForensics(host) {
     var wrap = el('div', 'fx');
     // 1. trace

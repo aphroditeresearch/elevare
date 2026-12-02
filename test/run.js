@@ -983,6 +983,102 @@ async function t(name, fn) {
     assert.strictEqual((await bell(member)).unread, 0);
   });
 
+  console.log('Telegram');
+  const tgSecret = require('../api/telegram').hookSecret();
+  const hook = (u, secret) => fetch(BASE + '/api/telegram', { method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      'X-Telegram-Bot-Api-Secret-Token': secret === undefined ? tgSecret : secret },
+    body: JSON.stringify(u) });
+  const GROUP = { id: -100123, type: 'supergroup', title: 'LVR Live' };
+  let mid = 10;
+  const msg = (from, extra) => Object.assign({ message_id: ++mid, date: Math.floor(Date.now() / 1000),
+    chat: GROUP, from: { id: +from, first_name: from === '501' ? 'Coach' : 'Rando' } }, extra);
+  const tgPosts = async c => (await bell(c)).items.filter(n => n.kind === 'telegram');
+  await t('admin connects the bot and links the group with a code', async () => {
+    assert.strictEqual((await member.req('POST', '/api/telegram', { action: 'connect' })).status, 403);
+    const r = await admin.req('POST', '/api/telegram', { action: 'connect' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+    assert.ok(/^[A-Z2-9]{8}$/.test(r.data.code) && r.data.bot === 'lvr_live_bot');
+    assert.ok(/\/api\/telegram$/.test(mocks.tg.hook.url) && mocks.tg.hook.secret_token === tgSecret);
+    // a wrong code or another group does nothing; the right code links
+    await hook({ update_id: 1, message: msg('501', { text: '/link WRONG123' }) });
+    assert.strictEqual((await admin.req('POST', '/api/telegram', { action: 'status' })).data.chat, null);
+    await hook({ update_id: 2, message: msg('501', { text: '/link ' + r.data.code }) });
+    const st = (await admin.req('POST', '/api/telegram', { action: 'status' })).data;
+    assert.strictEqual(st.chat.title, 'LVR Live'); assert.strictEqual(st.hooked, true);
+    assert.ok(mocks.tg.sent.some(x => /Linked/.test(x.text)));
+  });
+  await t('only the group admins\' posts reach the bell, with text links kept', async () => {
+    assert.strictEqual((await hook({ update_id: 3, message: msg('501', { text: 'fake' }) }, 'nope')).status, 403);
+    await hook({ update_id: 4, message: msg('999', { text: 'random chatter' }) });
+    await hook({ update_id: 5, message: msg('501', { text: 'BTC breaking 100k, details here',
+      entities: [{ type: 'text_link', offset: 19, length: 7, url: 'https://example.com/btc' }] }) });
+    await hook({ update_id: 6, message: Object.assign(msg('501', { text: 'other group' }),
+      { chat: { id: -999, type: 'group', title: 'Other' } }) });
+    const p = await tgPosts(member);
+    assert.strictEqual(p.length, 1, JSON.stringify(p));
+    assert.strictEqual(p[0].title, 'LVR Live'); assert.strictEqual(p[0].by, 'Coach');
+    assert.strictEqual(p[0].body, 'BTC breaking 100k, details (https://example.com/btc) here');
+  });
+  await t('an album comes through as one post with every photo; edits update it', async () => {
+    mocks.tg.files['ph1.jpg'] = Buffer.from([255, 216, 255, 1, 2, 3]);
+    mocks.tg.files['ph2.jpg'] = Buffer.from([255, 216, 255, 4, 5, 6]);
+    const ph = id => [{ file_id: id + 's', width: 90, height: 60, file_size: 900 },
+      { file_id: id, width: 1280, height: 853, file_size: 90000 }];
+    mocks.tg.files['ph1s.jpg'] = mocks.tg.files['ph1.jpg'];
+    const a = msg('501', { media_group_id: 'g1', photo: ph('ph1'), caption: 'ETH chart' });
+    const b = msg('501', { media_group_id: 'g1', photo: ph('ph2') });
+    await hook({ update_id: 7, message: a }); await hook({ update_id: 8, message: b });
+    let p = (await tgPosts(member))[0];
+    assert.strictEqual(p.body, 'ETH chart'); assert.strictEqual(p.imgs.length, 2);
+    const im = await member.req('POST', '/api/telegram', { action: 'img', id: p.imgs[1] });
+    assert.ok(/^data:image\/jpeg;base64,/.test(im.data.image));
+    await hook({ update_id: 9, edited_message: Object.assign({}, a, { caption: 'ETH chart (updated)' }) });
+    p = (await tgPosts(member))[0];
+    assert.strictEqual(p.body, 'ETH chart (updated)'); assert.strictEqual(p.imgs.length, 2);
+    assert.strictEqual((await tgPosts(member)).length, 2);
+  });
+  await t('admin can take a post down from the site', async () => {
+    const p = (await tgPosts(admin))[0];
+    assert.strictEqual((await member.req('POST', '/api/telegram', { action: 'del', id: p.tgid })).status, 403);
+    await admin.req('POST', '/api/telegram', { action: 'del', id: p.tgid });
+    assert.strictEqual((await tgPosts(member)).length, 1);
+  });
+
+  await t('a public channel (WatcherGuru) feeds the bell from its t.me page', async () => {
+    const iso = s => new Date(Date.now() - s * 1000).toISOString().replace('.000Z', '+00:00');
+    mocks.tgweb.posts = [
+      { id: 16452, at: iso(300), html: '<b>JUST IN:</b> &#036;BTC hits &amp; holds 100k<br><br>' +
+        '<a href="https://t.me/WatcherGuru" target="_blank">@WatcherGuru</a>' },
+      { id: 16454, at: iso(60), photos: ['a.jpg'], html: '<b>BREAKING:</b> Fed cuts rates.<br><br>' +
+        '<i class="emoji" style="background-image:url(\'//telegram.org/img/emoji/40/F09F93B0.png\')"><b>\u{1F4F0}</b></i>' +
+        ' <a href="https://watcherguru.com/alert/82Cqals" target="_blank" rel="noopener" onclick="return' +
+        ' confirm(\'Open this link?\\n\\n\'+this.href);">Details</a> <br><br><a href="https://t.me/WatcherGuru"' +
+        ' target="_blank">@WatcherGuru</a>' }
+    ];
+    assert.strictEqual((await admin.req('POST', '/api/telegram', { action: 'source', name: 'nope_channel' })).status, 400);
+    const r = await admin.req('POST', '/api/telegram', { action: 'source', name: 'https://t.me/s/WatcherGuru' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+    assert.strictEqual(r.data.src.title, 'Watcher Guru'); assert.strictEqual(r.data.added, 2);
+    let p = await tgPosts(member);
+    assert.strictEqual(p.length, 2, JSON.stringify(p.map(x => x.body)));
+    assert.strictEqual(p[0].body, 'BREAKING: Fed cuts rates.\n\n\u{1F4F0} Details (https://watcherguru.com/alert/82Cqals)');
+    assert.strictEqual(p[0].url, 'https://t.me/WatcherGuru/16454'); assert.strictEqual(p[0].imgs.length, 1);
+    assert.strictEqual(p[1].body, 'JUST IN: $BTC hits & holds 100k');
+    const im = await member.req('POST', '/api/telegram', { action: 'img', id: p[0].imgs[0] });
+    assert.ok(/^data:image\/jpeg;base64,/.test(im.data.image));
+    // a new post shows up on the next check-in after 20 s; the page is read once per 20 s
+    mocks.tgweb.posts.push({ id: 16455, at: iso(1), html: 'Gold at a record high<br><br>' +
+      '<a href="https://watcherguru.com/" target="_blank">https://watcherguru.com</a>' });
+    const hits = mocks.tgweb.hits;
+    await tgPosts(member); await tgPosts(admin);
+    assert.strictEqual(mocks.tgweb.hits, hits);
+    mocks.store.delete('elevare:tg:pull');
+    p = await tgPosts(member);
+    assert.strictEqual(p[0].body, 'Gold at a record high\n\nhttps://watcherguru.com/');
+    assert.strictEqual(mocks.tgweb.hits, hits + 1);
+  });
+
   console.log('Blocking & role removal');
   await t('blocked member is locked out and cannot sign back in', async () => {
     await admin.req('POST', '/api/admin', { action: 'block', uid: MEMBER });
