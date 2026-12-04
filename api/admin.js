@@ -356,7 +356,19 @@ module.exports = async function (req, res) {
     if (a === 'test-alert') {
       // fire a sample alert at the Discord webhook so admins can check it
       const hook = L.env('ALERT_WEBHOOK');
-      if (!hook) return L.json(res, 400, { error: 'no_webhook' });
+      const logs = L.env('LOG_WEBHOOK');
+      if (!hook && !logs) return L.json(res, 400, { error: 'no_webhook' });
+      if (logs) {
+        try {
+          await fetch(logs, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: L.SITE_NAME() + ' Logs', allowed_mentions: { parse: [] },
+              embeds: [{ title: 'Test from the admin panel', color: 0x5B7083,
+                description: 'Every security-log entry will show up in this channel.',
+                fields: [{ name: 'Sent by', value: s.name + ' (<@' + s.uid + '>)' }],
+                timestamp: new Date().toISOString() }] }) });
+        } catch (e) { /* reported below only for the alerts hook */ }
+        if (!hook) return L.json(res, 200, { ok: true, logs: true });
+      }
       const ping = L.pingLine();
       let r;
       try {

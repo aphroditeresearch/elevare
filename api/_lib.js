@@ -370,6 +370,44 @@ function pingLine() {
   return { roles: [], users: us, text: us.map(u => '<@' + u + '>').join(' ') };
 }
 
+// LOG_WEBHOOK: a quiet Discord logs channel that gets every security-log entry
+// (ALERT_WEBHOOK stays for ripping alerts, with pings). No pings here; the same
+// event from the same person is posted once a minute at most, and the whole
+// channel at most 30 times a minute, so an attack can't flood it.
+async function logHook(entry, why) {
+  const hook = env('LOG_WEBHOOK');
+  if (!hook) return;
+  try {
+    const sig = crypto.createHash('sha1').update(String(entry.uid || entry.ip) + '|' + entry.kind +
+      '|' + entry.detail).digest('hex').slice(0, 16);
+    if ((await kv('SET', K('loghook:' + sig), '1', 'NX', 'EX', 60)) !== 'OK') return;
+    const n = await kv('INCR', K('loghook:min:' + Math.floor(Date.now() / 60000)));
+    if (n === 1) await kv('EXPIRE', K('loghook:min:' + Math.floor(Date.now() / 60000)), 120);
+    if (n > 30) return;
+  } catch (e) { /* if Redis fails, still log */ }
+  const label = RIP_KINDS[entry.kind] || entry.kind.replace(/-/g, ' ');
+  const who = entry.uid ? (entry.name || 'Member') + ' (<@' + entry.uid + '>)' : 'Not signed in';
+  const body = {
+    username: SITE_NAME() + ' Logs',
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      title: (why ? '\u26a0\ufe0f ' : '') + label.charAt(0).toUpperCase() + label.slice(1),
+      color: why ? 0xE5484D : 0x5B7083,
+      description: (entry.detail || '').slice(0, 300) || undefined,
+      fields: [
+        { name: 'Member', value: who, inline: true },
+        { name: 'Network', value: entry.ip || 'unknown', inline: true },
+        { name: 'Browser', value: (entry.ua || 'unknown').slice(0, 160) }
+      ],
+      footer: { text: entry.kind + (why ? ' \u00b7 ripping signal' : '') },
+      timestamp: new Date(entry.t).toISOString()
+    }]
+  };
+  try {
+    await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) });
+  } catch (e) { /* ignore */ }
+}
 async function alert(kind, who, detail, req) {
   const entry = {
     t: Date.now(), kind: String(kind).slice(0, 40),
@@ -385,6 +423,7 @@ async function alert(kind, who, detail, req) {
   } catch (e) { /* never break the request because logging failed */ }
   const why = ripIntent(entry.kind, entry.detail);
   if (why) { try { await countRip(entry, req); } catch (e) { /* never break the request */ } }
+  await logHook(entry, why);
   const hook = env('ALERT_WEBHOOK');
   if (!hook || !why) return;
   // one Discord alert per member per kind every 10 minutes (no spam)

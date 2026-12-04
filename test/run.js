@@ -1216,6 +1216,28 @@ async function t(name, fn) {
     } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 
+  await t('LOG_WEBHOOK: every security-log entry goes to the logs channel, quietly, without floods', async () => {
+    process.env.LOG_WEBHOOK = process.env.ALERT_WEBHOOK.replace('/hook', '/hook?logs');
+    try {
+      const before = mocks.hooks.length;
+      const flag = (kind, d) => member.req('POST', '/api/me', { action: 'flag', kind, detail: d || '' });
+      await flag('no-gpu', 'hardware acceleration off');            // not ripping: logs only
+      let logs = mocks.hooks.slice(before).filter(h => / Logs$/.test(h.username));
+      assert.strictEqual(logs.length, 1, JSON.stringify(mocks.hooks.slice(before)));
+      assert.deepStrictEqual(logs[0].allowed_mentions, { parse: [] });
+      assert.ok(/<@/.test(logs[0].embeds[0].fields[0].value));
+      // the same event again within a minute isn't posted twice
+      await flag('no-gpu', 'hardware acceleration off');
+      logs = mocks.hooks.slice(before).filter(h => / Logs$/.test(h.username));
+      assert.strictEqual(logs.length, 1);
+      // a ripping signal goes to both: the logs channel (red) and the alerts channel
+      await flag('blocked-action', 'View page source');
+      const after = mocks.hooks.slice(before);
+      assert.ok(after.some(h => / Logs$/.test(h.username) && h.embeds[0].color === 0xE5484D));
+      assert.ok(after.some(h => / Security$/.test(h.username)));
+    } finally { delete process.env.LOG_WEBHOOK; }
+  });
+
   console.log('Auto-timeout for excessive ripping alerts');
   await t('3 ripping alerts within an hour: 1-hour timeout, signed out, no video keys', async () => {
     process.env.RIP_TIMEOUT_AFTER = '3';
