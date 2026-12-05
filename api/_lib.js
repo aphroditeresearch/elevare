@@ -370,10 +370,10 @@ function pingLine() {
   return { roles: [], users: us, text: us.map(u => '<@' + u + '>').join(' ') };
 }
 
-// LOG_WEBHOOK: a quiet Discord logs channel that gets every security-log entry
-// (ALERT_WEBHOOK stays for ripping alerts, with pings). No pings here; the same
-// event from the same person is posted once a minute at most, and the whole
-// channel at most 30 times a minute, so an attack can't flood it.
+// LOG_WEBHOOK: a Discord logs channel that gets every security-log entry. The
+// people in ALERT_PING are tagged on ripping signals only, and only here when
+// there's no separate ALERT_WEBHOOK (so nobody is tagged twice). The same event
+// from the same person posts once a minute at most, the channel 30 a minute.
 async function logHook(entry, why) {
   const hook = env('LOG_WEBHOOK');
   if (!hook) return;
@@ -387,9 +387,11 @@ async function logHook(entry, why) {
   } catch (e) { /* if Redis fails, still log */ }
   const label = RIP_KINDS[entry.kind] || entry.kind.replace(/-/g, ' ');
   const who = entry.uid ? (entry.name || 'Member') + ' (<@' + entry.uid + '>)' : 'Not signed in';
+  const ping = why && !env('ALERT_WEBHOOK') ? pingLine() : { text: '', roles: [], users: [] };
   const body = {
     username: SITE_NAME() + ' Logs',
-    allowed_mentions: { parse: [] },
+    content: ping.text ? ping.text + ' \u26a0\ufe0f Possible content ripping' : undefined,
+    allowed_mentions: { parse: [], roles: ping.roles, users: ping.users },
     embeds: [{
       title: (why ? '\u26a0\ufe0f ' : '') + label.charAt(0).toUpperCase() + label.slice(1),
       color: why ? 0xE5484D : 0x5B7083,

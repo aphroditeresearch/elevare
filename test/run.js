@@ -1224,7 +1224,8 @@ async function t(name, fn) {
       await flag('no-gpu', 'hardware acceleration off');            // not ripping: logs only
       let logs = mocks.hooks.slice(before).filter(h => / Logs$/.test(h.username));
       assert.strictEqual(logs.length, 1, JSON.stringify(mocks.hooks.slice(before)));
-      assert.deepStrictEqual(logs[0].allowed_mentions, { parse: [] });
+      assert.deepStrictEqual(logs[0].allowed_mentions.parse, []);
+      assert.ok(!logs[0].content);                                    // nobody tagged
       assert.ok(/<@/.test(logs[0].embeds[0].fields[0].value));
       // the same event again within a minute isn't posted twice
       await flag('no-gpu', 'hardware acceleration off');
@@ -1235,6 +1236,21 @@ async function t(name, fn) {
       const after = mocks.hooks.slice(before);
       assert.ok(after.some(h => / Logs$/.test(h.username) && h.embeds[0].color === 0xE5484D));
       assert.ok(after.some(h => / Security$/.test(h.username)));
+      // only a logs channel: the ALERT_PING people are tagged there, on ripping signals only
+      const hook = process.env.ALERT_WEBHOOK, ping = process.env.ALERT_PING;
+      delete process.env.ALERT_WEBHOOK;
+      process.env.ALERT_PING = 'user:622352503878582284, user:1313595031466021026, user:439839984917151745';
+      try {
+        const b2 = mocks.hooks.length;
+        await flag('blocked-action', 'Save page');
+        const tagged = mocks.hooks.slice(b2).find(h => / Logs$/.test(h.username));
+        assert.strictEqual(tagged.content.split('<@').length - 1, 3, tagged.content);
+        assert.deepStrictEqual(tagged.allowed_mentions.users,
+          ['622352503878582284', '1313595031466021026', '439839984917151745']);
+      } finally {
+        process.env.ALERT_WEBHOOK = hook;
+        if (ping === undefined) delete process.env.ALERT_PING; else process.env.ALERT_PING = ping;
+      }
     } finally { delete process.env.LOG_WEBHOOK; }
   });
 
