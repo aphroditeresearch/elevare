@@ -42,15 +42,18 @@ function redis(c) {
     case 'SADD': case 'SREM': case 'SISMEMBER': case 'SMEMBERS': case 'SCARD': {
       const s = has ? store.get(k) : new Set(); store.set(k, s);
       if (cmd === 'SADD') { let n = 0; c.slice(2).forEach(v => { if (!s.has(v)) { n++; s.add(v); } }); return n; }
-      if (cmd === 'SREM') return s.delete(c[2]) ? 1 : 0;
+      if (cmd === 'SREM') { let n = 0; c.slice(2).forEach(v => { if (s.delete(v)) n++; }); return n; }
       if (cmd === 'SISMEMBER') return s.has(c[2]) ? 1 : 0;
       if (cmd === 'SCARD') return s.size;
       return Array.from(s);
     }
-    case 'LPUSH': { const l = has ? store.get(k) : []; l.unshift(c[2]); store.set(k, l); return l.length; }
+    case 'LPUSH': { const l = has ? store.get(k) : []; c.slice(2).forEach(v => l.unshift(v)); store.set(k, l); return l.length; }
     case 'LTRIM': if (has) store.set(k, store.get(k).slice(+c[2], +c[3] === -1 ? undefined : +c[3] + 1)); return 'OK';
     case 'LRANGE': return has ? store.get(k).slice(+c[2], +c[3] === -1 ? undefined : +c[3] + 1) : [];
-    case 'HSET': { const h = has ? store.get(k) : {}; h[c[2]] = c[3]; store.set(k, h); return 1; }
+    case 'HSET': { const h = has ? store.get(k) : {}; let n = 0;
+      for (let i = 2; i + 1 < c.length; i += 2) { if (h[c[i]] === undefined) n++; h[c[i]] = c[i + 1]; }
+      store.set(k, h); return n; }
+    case 'HLEN': return has ? Object.keys(store.get(k)).length : 0;
     case 'HSETNX': { const h = has ? store.get(k) : {}; if (h[c[2]] !== undefined) return 0; h[c[2]] = c[3]; store.set(k, h); return 1; }
     case 'HGET': { const h = has ? store.get(k) : {}; return h[c[2]] === undefined ? null : h[c[2]]; }
     case 'HDEL': { const h = has ? store.get(k) : {}; const n = h[c[2]] === undefined ? 0 : 1; delete h[c[2]]; return n; }

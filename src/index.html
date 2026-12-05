@@ -2471,6 +2471,21 @@ button.jm-box:hover { border-color: var(--red); }
 /* admin forensics */
 .fx { display: grid; gap: 22px; margin-top: 26px; }
 .fx-box h3 { margin-top: 0; }
+.hold-box { border-color: rgba(229, 72, 77, .35); }
+.hold-r { display: flex; gap: 18px; align-items: flex-start; justify-content: space-between;
+  padding: 14px 0; border-top: 1px solid var(--line); }
+.hold-w { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hold-w b { color: var(--ink); font: 600 15px var(--sans); }
+.hold-why { margin: 6px 0 0; padding-left: 18px; color: #f0b4b6; font: 13px/1.6 var(--sans); }
+.hold-a { display: flex; gap: 8px; flex: none; }
+.wl-ta { width: 100%; min-height: 70px; resize: vertical; margin-bottom: 10px;
+  font: 13px ui-monospace, Menlo, monospace; }
+.wl-t { margin-top: 14px; }
+.wl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.wl-head b { color: var(--ink); font: 600 14px var(--sans); }
+.wl-find { margin: 0; align-items: center; }
+.wl-find .in { width: 210px; }
 .tga-h { margin: 26px 0 4px; color: var(--ink); font: 600 15px var(--sans); }
 .tga ol { margin: 14px 0 0; padding-left: 20px; color: var(--soft); font: 14px/1.7 var(--sans); }
 .tga ol b { color: var(--ink); font-weight: 600; }
@@ -3114,6 +3129,7 @@ button.jm-box:hover { border-color: var(--red); }
       if (x.status === 403 && d && d.error === 'timeout') {
         showTimeout(d.wait || 600); return;
       }
+      if (x.status === 403 && d && d.error === 'review') { toDoor('review'); return; }
       if (cb) cb(x.status, d || {});
     };
     x.onerror = function () { if (cb) cb(0, {}); };
@@ -3220,6 +3236,8 @@ button.jm-box:hover { border-color: var(--red); }
     host: 'Please open the site at its official address.',
     not_member: 'Join the Discord server first, then sign in again.',
     blocked: 'Access for this account has been revoked.',
+    review: 'Your account is being reviewed by the team before access is given.' +
+      ' You\u2019ll be able to sign in as soon as it\u2019s cleared.',
     browser: 'Please open this page in Google Chrome or Brave.',
     mobile: BN + ' is desktop only. Open it on your computer in Chrome.',
     expired: 'Your sign-in timed out. Please try again.',
@@ -7881,6 +7899,22 @@ button.jm-box:hover { border-color: var(--red); }
         tr.appendChild(el('td', 'dim', (x.detail || '') +
           (x.ip ? '  \u00b7  ' + x.ip : '')));
         var act = el('td');
+        if (x.uid && x.kind === 'held' && (ADM.data.holds || []).some(function (h) {
+          return h.uid === x.uid;
+        })) {
+          act.appendChild(btn('Let in', 'line sm', function () {
+            admCall({ action: 'hold-approve', uid: x.uid }, function () {
+              toast('They can sign in now.'); admLoad();
+            });
+          }));
+          act.appendChild(document.createTextNode(' '));
+          act.appendChild(btn('Ban', 'red sm', function () {
+            admCall({ action: 'hold-ban', uid: x.uid }, function () {
+              toast('Banned.'); admLoad();
+            });
+          }));
+          act.appendChild(document.createTextNode(' '));
+        }
         if (x.uid && (x.kind === 'timeout' || x.kind === 'auto-timeout')) {
           act.appendChild(btn('Lift timeout', 'line sm', function () {
             admCall({ action: 'untimeout', uid: x.uid }, function () {
@@ -7954,7 +7988,47 @@ button.jm-box:hover { border-color: var(--red); }
     host.appendChild(box);
   }
 
+  // sign-ins held for review: watchlist, ban evasion, brand-new accounts
+  function admHolds(host) {
+    var holds = ADM.data.holds || [];
+    if (!holds.length) return;
+    var box = el('div', 'abox hold-box');
+    box.appendChild(el('h3', null, 'Held for review (' + holds.length + ')'));
+    box.appendChild(el('p', 'note', 'These accounts tried to sign in and were stopped at the' +
+      ' door. Let them in (they won\u2019t be stopped again for these reasons) or ban them.' +
+      ' Banning also holds every other account that used the same browser.'));
+    holds.forEach(function (h) {
+      var row = el('div', 'hold-r');
+      var who = el('div', 'hold-w');
+      who.appendChild(el('b', null, h.name || 'Unknown'));
+      who.appendChild(el('span', 'pmuted', h.uid + '  \u00b7  ' + jAgo(h.t) +
+        (h.ip ? '  \u00b7  ' + h.ip : '')));
+      var ul = el('ul', 'hold-why');
+      (h.reasons || []).forEach(function (x) { ul.appendChild(el('li', null, x)); });
+      who.appendChild(ul);
+      row.appendChild(who);
+      var acts = el('div', 'hold-a');
+      acts.appendChild(btn('Report', 'line sm', function () { evidence(h.uid); }));
+      acts.appendChild(btn('Let in', 'sm', function () {
+        admCall({ action: 'hold-approve', uid: h.uid }, function () {
+          toast((h.name || h.uid) + ' can sign in now.'); admLoad();
+        });
+      }));
+      var ban = btn('Ban', 'red sm', function () {
+        if (ban.textContent !== 'Sure?') { ban.textContent = 'Sure?'; return; }
+        admCall({ action: 'hold-ban', uid: h.uid }, function (d) {
+          toast('Banned.' + (d && d.held && d.held.length ? ' ' + d.held.length +
+            ' linked account(s) held too.' : '')); admLoad();
+        });
+      });
+      acts.appendChild(ban);
+      row.appendChild(acts);
+      box.appendChild(row);
+    });
+    host.appendChild(box);
+  }
   function admMembers(host) {
+    admHolds(host);
     var box = el('div', 'abox');
     box.appendChild(el('h3', null, 'Block by Discord ID'));
     var fr = el('div', 'frow');
@@ -7963,8 +8037,9 @@ button.jm-box:hover { border-color: var(--red); }
     fr.appendChild(btn('Block', 'red', function () {
       var v = i.value.replace(/\s/g, '');
       if (!v) return;
-      admCall({ action: 'block', uid: v }, function () {
-        toast('Blocked.'); admLoad();
+      admCall({ action: 'block', uid: v }, function (d) {
+        toast('Blocked.' + (d && d.held && d.held.length ? ' ' + d.held.length +
+          ' other account(s) on the same browser held for review.' : '')); admLoad();
       });
     }));
     box.appendChild(fr);
@@ -9099,7 +9174,77 @@ button.jm-box:hover { border-color: var(--red); }
     load();
   }
 
+  // watchlist: Discord IDs to stop at the door (seen in leak servers etc.)
+  function admWatch(host) {
+    var w = el('section', 'abox fx-box');
+    w.appendChild(el('h3', null, 'Watchlist'));
+    w.appendChild(el('p', 'note', 'Paste Discord IDs you\u2019ve seen in leak servers or' +
+      ' reselling groups (anything works: IDs are picked out of the text). If one of them' +
+      ' signs in,' +
+      ' they\u2019re stopped at the door and you\u2019re alerted. Anyone listed who\u2019s' +
+      ' already a member is signed out and held for review right away.'));
+    var ta = el('textarea', 'in wl-ta'); ta.rows = 3;
+    ta.placeholder = 'e.g. 1175748397785952316 1093472910482374656';
+    w.appendChild(ta);
+    var fr = el('div', 'frow');
+    var note = el('input', 'in'); note.maxLength = 120;
+    note.placeholder = 'Where they were seen (e.g. "Elite leak server, #lectures")';
+    fr.appendChild(note);
+    fr.appendChild(btn('Add to watchlist', '', function () {
+      if (!/\d{17,20}/.test(ta.value)) { toast('No Discord IDs found in that.'); return; }
+      admCall({ action: 'watch-add', ids: ta.value, note: note.value }, function (d) {
+        toast(d.added.toLocaleString() + ' added to the watchlist.' +
+          (d.members && d.members.length ? ' ' +
+          d.members.length + ' already a member: signed out and held (' +
+          d.members.map(function (m) { return m.name; }).join(', ') + ').' : ''));
+        ta.value = ''; note.value = ''; admLoad();
+      });
+    }));
+    w.appendChild(fr);
+    var list = ADM.data.watch || [], users = ADM.data.users || {};
+    var total = ADM.data.watchTotal || 0;
+    var head = el('div', 'wl-head');
+    head.appendChild(el('b', null, total.toLocaleString() + ' on the watchlist' +
+      (total > list.length ? ' (latest ' + list.length + ' shown)' : '')));
+    // look one up
+    var fi = el('input', 'in'); fi.placeholder = 'Check a Discord ID';
+    var fo = el('span', 'pmuted');
+    var fb = btn('Check', 'line sm', function () {
+      // a lookup only: straight to the server, so the panel doesn't redraw
+      api('POST', '/api/admin', { action: 'watch-find', uid: fi.value }, function (st, d) {
+        if (st !== 200) { fo.textContent = 'Couldn\u2019t check right now.'; return; }
+        if (!d.uid) { fo.textContent = 'That isn\u2019t a Discord ID.'; return; }
+        fo.textContent = d.entry ? 'On the watchlist: ' + (d.entry.note || 'no note') +
+          (d.entry.by ? ' (added by ' + d.entry.by + ')' : '') : 'Not on the watchlist.';
+      });
+    });
+    var fr2 = el('div', 'frow wl-find'); fr2.appendChild(fi); fr2.appendChild(fb);
+    fr2.appendChild(fo);
+    head.appendChild(fr2);
+    w.appendChild(head);
+    if (list.length) {
+      var tb = el('table', 'atable wl-t');
+      list.slice(0, 300).forEach(function (x) {
+        var tr = el('tr');
+        var u = users[x.uid];
+        var c1 = el('td'); c1.appendChild(el('b', null, u ? u.name : 'Not a member'));
+        c1.appendChild(el('div', 'pmuted', x.uid));
+        tr.appendChild(c1);
+        tr.appendChild(el('td', 'pmuted', (x.note || '') + (x.by ? '  \u00b7  by ' + x.by : '') +
+          (x.t ? '  \u00b7  ' + jAgo(x.t) : '')));
+        var c3 = el('td');
+        c3.appendChild(btn('Remove', 'line sm', function () {
+          admCall({ action: 'watch-del', uid: x.uid }, function () { admLoad(); });
+        }));
+        tr.appendChild(c3);
+        tb.appendChild(tr);
+      });
+      w.appendChild(tb);
+    } else w.appendChild(el('p', 'pmuted', 'Nobody on the watchlist yet.'));
+    host.appendChild(w);
+  }
   function admForensics(host) {
+    admWatch(host);
     var wrap = el('div', 'fx');
     // 1. trace
     var t = el('section', 'abox fx-box');

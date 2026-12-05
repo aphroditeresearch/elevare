@@ -50,6 +50,24 @@ module.exports = async function (req, res) {
     if (!L.hasAccess(who.uid, m.member.roles)) {
       return L.redirect(res, '/?e=no_access');
     }
+    // leakers and alt accounts: held at the door for an admin to look at
+    if (!!(await L.kv('GET', L.K('hold:' + who.uid)))) {
+      await L.trackSeen(who.uid, req);
+      return L.redirect(res, '/?e=review');
+    }
+    {
+      const why = await L.screenSignIn(who.uid, req, L.createdAt(who.uid));
+      await L.trackSeen(who.uid, req);
+      if (why.length) {
+        try {
+          const old = JSON.parse(await L.kv('HGET', L.K('users'), who.uid) || 'null') || {};
+          await L.kv('HSET', L.K('users'), who.uid, JSON.stringify(Object.assign(old,
+            { name: who.name, username: u.username || '', last: Date.now(), first: old.first || Date.now() })));
+        } catch (e) { /* the hold still happens */ }
+        await L.holdMember(who, why, req);
+        return L.redirect(res, '/?e=review');
+      }
+    }
     const du = await L.discordUser(tok);
     const bits = L.profileBits(m.member, du);
     const email = du && du.email ? String(du.email).slice(0, 120) : null;

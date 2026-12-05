@@ -19,6 +19,7 @@ module.exports = async function (req, res) {
   const ts = Date.now().toString(36);
   const state = nonce + '.' + ts + '.' + L.sign('state:' + nonce + '.' + ts);
   L.setCookie(res, 'elevare_state', nonce, 600);
+  L.deviceId(req, res);                 // a lasting browser ID, for catching alt accounts
   const p = new URLSearchParams({
     client_id: L.env('DISCORD_CLIENT_ID'),
     response_type: 'code',

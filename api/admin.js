@@ -4,6 +4,14 @@ const L = require('./_lib');
 // Two sections only: Lectures and Breakdowns.
 const KINDS = ['lecture', 'breakdown'];
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+// off the watchlist, and out of the list the admin page shows
+async function unwatch(uid) {
+  await L.kv('HDEL', L.K('watch'), uid);
+  const keep = ((await L.kv('LRANGE', L.K('watch:recent'), 0, 299)) || [])
+    .filter(x => { try { return JSON.parse(x).uid !== uid; } catch (e) { return false; } });
+  await L.kv('DEL', L.K('watch:recent'));
+  if (keep.length) await L.kv('LPUSH', L.K('watch:recent'), ...keep.reverse());
+}
 
 async function deleteVideos(ids) {
   ids = ids.filter(Boolean);
@@ -100,6 +108,17 @@ module.exports = async function (req, res) {
         .filter(Boolean);
       const unlocked = (await L.kv('SMEMBERS', L.K('unlocked'))) || [];
       const poskip = (await L.kv('SMEMBERS', L.K('po:skip'))) || [];
+      const holdIds = (await L.kv('SMEMBERS', L.K('holds'))) || [];
+      const holdVals = holdIds.length ? ((await L.kv('MGET', ...holdIds.map(x => L.K('hold:' + x)))) || []) : [];
+      const holds = holdIds.map((x, i) => {
+        let h = null;
+        try { h = JSON.parse(holdVals[i] || 'null'); } catch (e) { h = null; }
+        return h ? Object.assign({ uid: x }, h) : null;
+      }).filter(Boolean).sort((p, q) => q.t - p.t);
+      // the watchlist can hold a whole server: the page gets the count and the latest 300
+      const watch = ((await L.kv('LRANGE', L.K('watch:recent'), 0, 299)) || [])
+        .map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
+      const watchTotal = await L.kv('HLEN', L.K('watch'));
       const pook = (await L.kv('SMEMBERS', L.K('po:ok'))) || [];
       const vpnok = (await L.kv('SMEMBERS', L.K('vpnok'))) || [];
       const relaxed = (await L.kv('SMEMBERS', L.K('relaxed'))) || [];
@@ -122,7 +141,8 @@ module.exports = async function (req, res) {
       }
       return L.json(res, 200, { content: c, alerts: alerts, blocked: blocked, users: users, notes: notes,
         live: live, deviceLimit: parseInt(L.env('DEVICE_LIMIT', '3'), 10),
-        unlocked: unlocked, poskip: poskip, pook: pook, payoutLock: L.env('PAYOUT_LOCK', '1') !== '0',
+        unlocked: unlocked, poskip: poskip, pook: pook, holds: holds, watch: watch,
+        watchTotal: watchTotal, payoutLock: L.env('PAYOUT_LOCK', '1') !== '0',
         vpnok: vpnok, relaxed: relaxed, agreements: agreements, rules: L.rulesOf(c),
         plays: plays, sessions: sessions, tiers: L.tiers().map(t => t.name) });
     }
@@ -442,12 +462,76 @@ module.exports = async function (req, res) {
         await L.kv('SADD', L.K('blocked'), uid);
         await L.kv('DEL', L.K('dev:' + uid));
         await L.kv('DEL', L.K('active:' + uid));
+        await L.kv('DEL', L.K('hold:' + uid)); await L.kv('SREM', L.K('holds'), uid);
         await L.alert('blocked', s, 'blocked ' + uid, req);
+        // other accounts on the same browser are held for review too
+        const linked = await L.holdLinked(uid, req);
+        return L.json(res, 200, { ok: true, held: linked });
       } else {
         await L.kv('SREM', L.K('blocked'), uid);
         await L.alert('unblocked', s, 'unblocked ' + uid, req);
       }
       return L.json(res, 200, { ok: true });
+    }
+    // ---------- watchlist and sign-ins held for review ----------
+    if (a === 'watch-add') {
+      // a whole leak server's member list in one paste: saved 500 at a time
+      const ids = Array.from(new Set(String(b.ids || '').match(/\d{17,20}/g) || [])).slice(0, 20000);
+      if (!ids.length) return L.json(res, 400, { error: 'ids' });
+      const note = str(b.note, 120);
+      const val = JSON.stringify({ note, by: s.name, t: Date.now() });
+      for (let i = 0; i < ids.length; i += 500) {
+        const part = ids.slice(i, i + 500);
+        const pairs = [];
+        part.forEach(id => pairs.push(id, val));
+        await L.kv('HSET', L.K('watch'), ...pairs);
+        await L.kv('SREM', L.K('altok'), ...part);
+      }
+      const recent = ids.slice(0, 300).map(id => JSON.stringify({ uid: id, note, by: s.name, t: Date.now() }));
+      await L.kv('LPUSH', L.K('watch:recent'), ...recent.reverse());
+      await L.kv('LTRIM', L.K('watch:recent'), 0, 299);
+      // anyone listed who's already a member: held right away (session ends)
+      const flat = (await L.kv('HGETALL', L.K('users'))) || [];
+      const known = {};
+      for (let i = 0; i + 1 < flat.length; i += 2) known[flat[i]] = flat[i + 1];
+      const members = [];
+      for (const id of ids) {
+        if (!known[id] || id === s.uid || (await L.isBlocked(id)) ||
+            (await L.kv('GET', L.K('hold:' + id)))) continue;
+        let nm = id;
+        try { nm = JSON.parse(known[id]).name || id; } catch (e) { /* id it is */ }
+        await L.holdMember({ uid: id, name: nm }, ['On the watchlist' + (note ? ': ' + note : '')], req);
+        members.push({ uid: id, name: nm });
+      }
+      await L.sessLog('watch-add:' + ids.length, s, req);
+      return L.json(res, 200, { ok: true, added: ids.length, members,
+        total: await L.kv('HLEN', L.K('watch')) });
+    }
+    if (a === 'watch-del') {
+      await unwatch(str(b.uid, 32));
+      return L.json(res, 200, { ok: true });
+    }
+    // is this ID on the watchlist?
+    if (a === 'watch-find') {
+      const uid = (String(b.uid || '').match(/\d{17,20}/) || [''])[0];
+      return L.json(res, 200, { uid, entry: uid ? await L.watchOf(uid) : null });
+    }
+    if (a === 'hold-approve' || a === 'hold-ban') {
+      const uid = str(b.uid, 32);
+      if (!/^\d{5,25}$/.test(uid)) return L.json(res, 400, { error: 'uid' });
+      await L.kv('DEL', L.K('hold:' + uid));
+      await L.kv('SREM', L.K('holds'), uid);
+      if (a === 'hold-approve') {
+        await L.kv('SADD', L.K('altok'), uid);              // not held again for the same reasons
+        await unwatch(uid);
+        await L.alert('hold-approved', s, 'let in ' + uid + ' after review', req);
+        return L.json(res, 200, { ok: true });
+      }
+      if (uid === s.uid) return L.json(res, 400, { error: 'self' });
+      await L.kv('SADD', L.K('blocked'), uid);
+      await L.alert('blocked', s, 'banned ' + uid + ' after review', req);
+      const linked = await L.holdLinked(uid, req);
+      return L.json(res, 200, { ok: true, held: linked });
     }
     if (a === 'revoke') {
       const uid = str(b.uid, 32);

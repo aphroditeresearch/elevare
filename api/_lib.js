@@ -300,7 +300,8 @@ const RIP_KINDS = {
   'vm': 'Tried to watch inside a virtual machine (lets the real computer record it)',
   'keys-no-watch': 'Took video keys again and again without playing them (how DRM downloaders work)',
   'daily-limit': 'Hit the daily limit of different videos (bulk ripping pattern)',
-  'auto-timeout': 'Timed out for 1 hour: too many ripping alerts in a short time'
+  'auto-timeout': 'Timed out for 1 hour: too many ripping alerts in a short time',
+  'held': 'Held for review at sign-in (possible leaker or alt account)'
 };
 // Excessive ripping alerts: RIP_TIMEOUT_AFTER (default 3) of them within
 // RIP_TIMEOUT_WINDOW minutes (default 60) = 1-hour timeout: signed out of
@@ -623,6 +624,9 @@ async function requireMember(req, res, opts) {
     return null;
   }
   // timed out (10 min for developer tools, 1 hour for repeated ripping alerts)
+  if (!!(await kv('GET', K('hold:' + s.uid)))) {
+    json(res, 403, { error: 'review' }); return null;
+  }
   const tl = await kv('TTL', K('timeout:' + s.uid));
   if (tl > 0) { json(res, 403, { error: 'timeout', wait: tl }); return null; }
   if (s.fp && s.fp !== fingerprint(req)) {
@@ -891,6 +895,94 @@ async function hist(uid, entry) {
     await kv('LTRIM', K('hist:' + uid), 0, 2999);
   } catch (e) { /* ignore */ }
 }
+// ---------- catching leakers and alt accounts at the door ----------
+// A sign-in is held for review (never let in, never auto-banned) when:
+//  - the Discord ID is on the watchlist (Admin > Forensics: IDs seen in leak
+//    servers and the like),
+//  - the browser was used before by a banned or watchlisted account (a long-
+//    lived device ID: a new Discord account on the same computer is caught),
+//  - the network was used by a banned account in the last 90 days (ALT_IP=0
+//    turns this one off),
+//  - the Discord account is younger than ALT_NEW_DAYS days (default 14; 0 off).
+// Admins approve (never asked again for those reasons) or ban, from Admin >
+// Members or the alert itself.
+const ALT_TTL = 90 * 86400;
+function deviceId(req, res) {
+  let d = cookies(req).lvr_d || '';
+  if (!/^[a-f0-9]{24}$/.test(d)) {
+    if (!res) return '';
+    d = crypto.randomBytes(12).toString('hex');
+    setCookie(res, 'lvr_d', d, 2 * 365 * 86400);
+  }
+  return d;
+}
+async function trackSeen(uid, req) {
+  const d = deviceId(req), p = ip(req);
+  const put = async (k, v) => { await kv('SADD', K(k), v); await kv('EXPIRE', K(k), ALT_TTL); };
+  if (d) { await put('seen:dev:' + d, uid); await put('udevs:' + uid, d); }
+  if (p) { await put('seen:ip:' + p, uid); await put('uips:' + uid, p); }
+}
+async function nameOf(uid) {
+  try { return (JSON.parse(await kv('HGET', K('users'), uid) || 'null') || {}).name || uid; }
+  catch (e) { return uid; }
+}
+async function watchOf(uid) {
+  try { return JSON.parse(await kv('HGET', K('watch'), uid) || 'null'); } catch (e) { return null; }
+}
+async function screenSignIn(uid, req, created) {
+  const reasons = [];
+  const w = await watchOf(uid);
+  if (w) reasons.push('On the watchlist' + (w.note ? ': ' + w.note : ''));
+  if ((await kv('SISMEMBER', K('altok'), uid)) === 1) return reasons;   // approved before
+  const bad = async x => (await isBlocked(x)) ? 'banned' : (await watchOf(x)) ? 'watchlisted' : '';
+  const d = deviceId(req);
+  if (d) {
+    for (const x of ((await kv('SMEMBERS', K('seen:dev:' + d))) || []).filter(x => x !== uid)) {
+      const why = await bad(x);
+      if (why) { reasons.push('Same browser as ' + why + ' account ' + (await nameOf(x)) + ' (' + x + ')'); break; }
+    }
+  }
+  if (env('ALT_IP', '1') !== '0') {
+    for (const x of ((await kv('SMEMBERS', K('seen:ip:' + ip(req)))) || []).filter(x => x !== uid)) {
+      if (await isBlocked(x)) {
+        reasons.push('Same network as banned account ' + (await nameOf(x)) + ' (' + x + ')'); break;
+      }
+    }
+  }
+  const days = parseInt(env('ALT_NEW_DAYS', '14'), 10);
+  if (days > 0 && created && Date.now() - created < days * 86400000) {
+    reasons.push('Discord account only ' + Math.max(0, Math.floor((Date.now() - created) / 86400000)) +
+      ' days old');
+  }
+  return reasons;
+}
+async function holdMember(who, reasons, req) {
+  await kv('SET', K('hold:' + who.uid), JSON.stringify({ t: Date.now(), name: who.name || '',
+    reasons, ip: req ? ip(req) : '' }));
+  await kv('SADD', K('holds'), who.uid);
+  await kv('DEL', K('active:' + who.uid));                  // any session ends now
+  await kv('DEL', K('dev:' + who.uid));
+  await kv('HDEL', K('live'), who.uid);
+  await alert('held', who, reasons.join(' \u00b7 '), req);
+  await notify('admins', { kind: 'held', title: 'Held for review: ' + (who.name || who.uid),
+    body: reasons.join(' \u00b7 ').slice(0, 200), tab: 'admin', ref: 'members' });
+}
+// After a ban: every account that used the same browser is held too.
+async function holdLinked(uid, req) {
+  const held = [];
+  for (const d of ((await kv('SMEMBERS', K('udevs:' + uid))) || [])) {
+    for (const x of ((await kv('SMEMBERS', K('seen:dev:' + d))) || [])) {
+      if (x === uid || held.indexOf(x) >= 0 || (await isBlocked(x)) ||
+          !!(await kv('GET', K('hold:' + x)))) continue;
+      await kv('SREM', K('altok'), x);
+      await holdMember({ uid: x, name: await nameOf(x) },
+        ['Same browser as banned account ' + (await nameOf(uid)) + ' (' + uid + ')'], req);
+      held.push(x);
+    }
+  }
+  return held;
+}
+
 // When a Discord account was created (from its ID).
 function createdAt(uid) {
   try { return Number((BigInt(uid) >> 22n) + 1420070400000n); } catch (e) { return null; }
@@ -910,7 +1002,8 @@ module.exports = {
   lectureOrder, lectureOpen,
   env, list, SITE_NAME, ACCENT, BRAND, DISCORD_API, configured, rid, sign, safeEq, ip, query,
   cookies, setCookie, json, redirect, readBody, sameOrigin, isChrome, guard,
-  kv, K, rateLimit, loadContent, saveContent, isBlocked, payoutOpen, alert, ripIntent, pingLine,
+  kv, K, rateLimit, loadContent, saveContent, isBlocked, payoutOpen,
+  deviceId, trackSeen, screenSignIn, holdMember, holdLinked, watchOf, alert, ripIntent, pingLine,
   isAdminOf, hasAccess, discordMember, displayName,
   discordUser, profileBits,
   createSession, getSession, pageAccess, fingerprint, sessLog, authFail, notify,

@@ -12,6 +12,7 @@ module.exports = async function (req, res) {
   let member = false;
   try { member = await L.pageAccess(req); } catch (e) { member = false; }
   res.statusCode = 200;
+  try { L.deviceId(req, res); } catch (e) { /* never block the page */ }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Vary', 'Cookie');

@@ -53,6 +53,7 @@ async function t(name, fn) {
 (async () => {
   const ms = await mocks.start(MP); dev.mockEnv(MP, SP);
   process.env.PAYOUT_LOCK = '0';         // on only in its own test below
+  process.env.ALT_NEW_DAYS = '0'; process.env.ALT_IP = '0';   // likewise (every test shares one IP)
   process.env.RIP_TIMEOUT_AFTER = '0';   // on only in its own test below
   const ss = await dev.start(SP);
   const admin = client(), member = client();
@@ -323,9 +324,17 @@ async function t(name, fn) {
   await t('watermark carries name, ID, playback session ID and time', async () => {
     const r = await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' });
     const ann = JSON.parse(mocks.otps[mocks.otps.length - 1].body.annotate);
-    assert.strictEqual(ann.length, 8);
+    assert.strictEqual(ann.length, 19);
+    // against AI removal: a fixed grid of the member's code over the whole frame,
+    // light and dark, at spots unique to this member
+    const grid = ann.slice(10);
+    assert.strictEqual(grid.length, 9);
+    assert.ok(grid.every(a => a.type === 'text' && a.text.indexOf(r.data.code) === 0 &&
+      Number(a.alpha) === 0.06));
+    assert.ok(grid.some(a => a.color === '0xD8D8D8') && grid.some(a => a.color === '0x2E2E2E'));
+    assert.strictEqual(new Set(grid.map(a => a.x + ',' + a.y)).size, 9);
     // hidden layers: barely there, carrying code, Discord ID, session and full date
-    const hid = ann.filter(a => Number(a.alpha) <= 0.04);
+    const hid = ann.slice(0, 10).filter(a => Number(a.alpha) <= 0.04);
     assert.strictEqual(hid.length, 2);
     assert.ok(hid[0].text.indexOf(MEMBER) > 0 && /\d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(hid[0].text));
     const ob = mocks.otps[mocks.otps.length - 1].body;
@@ -695,7 +704,7 @@ async function t(name, fn) {
     mocks.hooks.length = 0;
     await member.req('POST', '/api/me', { action: 'flag', kind: 'blocked-action', detail: 'Right-click' });
     await member.req('POST', '/api/play', { id: L1, device: 'deviceZZZZ', take: true });
-    assert.strictEqual(mocks.hooks.length, 0);
+    assert.strictEqual(mocks.hooks.length, 0, JSON.stringify(mocks.hooks).slice(0, 400));
     const g = await admin.req('GET', '/api/admin');
     assert.ok(g.data.alerts.some(a => a.detail === 'Right-click'));
   });
@@ -1252,6 +1261,91 @@ async function t(name, fn) {
         if (ping === undefined) delete process.env.ALERT_PING; else process.env.ALERT_PING = ping;
       }
     } finally { delete process.env.LOG_WEBHOOK; }
+  });
+
+  console.log('Catching leakers and alt accounts at the door');
+  await t('watchlisted IDs are held at sign-in until an admin approves or bans', async () => {
+    const NEWBIE = '100000000000000009';
+    const leak = client();
+    const w = await admin.req('POST', '/api/admin', { action: 'watch-add',
+      ids: 'seen in the leak server: ' + NEWBIE + ', and 123456789012345678', note: 'Elite leak server' });
+    assert.strictEqual(w.status, 200); assert.strictEqual(w.data.added, 2);
+    assert.strictEqual(await leak.signIn(NEWBIE), '/?e=review');
+    const g = (await admin.req('GET', '/api/admin')).data;
+    const h = g.holds.find(x => x.uid === NEWBIE);
+    assert.ok(h && /watchlist: Elite leak server/.test(h.reasons[0]), JSON.stringify(g.holds));
+    assert.ok(g.alerts.some(x => x.kind === 'held' && x.uid === NEWBIE));
+    assert.ok(mocks.hooks.some(x => /Held for review/.test(JSON.stringify(x))));
+    assert.strictEqual(await leak.signIn(NEWBIE), '/?e=review');          // still held
+    // members can't clear themselves
+    assert.strictEqual((await member.req('POST', '/api/admin', { action: 'hold-approve', uid: NEWBIE })).status, 403);
+    await admin.req('POST', '/api/admin', { action: 'hold-approve', uid: NEWBIE });
+    assert.strictEqual(await leak.signIn(NEWBIE), '/');
+    assert.strictEqual((await leak.req('GET', '/api/me')).status, 200);
+  });
+  await t('a new Discord account on the browser of a banned one is held (ban evasion)', async () => {
+    const NEWBIE = '100000000000000009', SECOND = '100000000000000008';
+    const pc = client();
+    assert.strictEqual(await pc.signIn(NEWBIE), '/');
+    await admin.req('POST', '/api/admin', { action: 'block', uid: NEWBIE });
+    // same computer, brand-new Discord account
+    assert.strictEqual(await pc.signIn(SECOND), '/?e=review');
+    const h = (await admin.req('GET', '/api/admin')).data.holds.find(x => x.uid === SECOND);
+    assert.ok(/Same browser as banned account/.test(h.reasons.join()), JSON.stringify(h));
+    // a different computer for the same new account would be fine; ban from the review
+    const r = await admin.req('POST', '/api/admin', { action: 'hold-ban', uid: SECOND });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(await pc.signIn(SECOND), '/?e=blocked');
+    for (const x of [NEWBIE, SECOND]) await admin.req('POST', '/api/admin', { action: 'unblock', uid: x });
+  });
+  await t('banning someone holds the other accounts that used their browser', async () => {
+    const NEWBIE = '100000000000000009', SECOND = '100000000000000008';
+    await admin.req('POST', '/api/admin', { action: 'hold-approve', uid: SECOND });
+    const pc = client();
+    assert.strictEqual(await pc.signIn(SECOND), '/');
+    assert.strictEqual(await pc.signIn(NEWBIE), '/');
+    const r = await admin.req('POST', '/api/admin', { action: 'block', uid: NEWBIE });
+    assert.deepStrictEqual(r.data.held, [SECOND]);
+    assert.strictEqual((await pc.req('GET', '/api/me')).status >= 400, true);
+    await admin.req('POST', '/api/admin', { action: 'unblock', uid: NEWBIE });
+    await admin.req('POST', '/api/admin', { action: 'hold-approve', uid: SECOND });
+  });
+  await t('brand-new Discord accounts are held (ALT_NEW_DAYS)', async () => {
+    process.env.ALT_NEW_DAYS = '14';
+    try {
+      const fresh = Object.keys(mocks.users).find(k => mocks.users[k].username === 'fresh');
+      await admin.req('POST', '/api/admin', { action: 'hold-approve', uid: fresh });
+      mocks.store.delete('elevare:altok');
+      const c = client();
+      assert.strictEqual(await c.signIn(fresh), '/?e=review');
+      const h = (await admin.req('GET', '/api/admin')).data.holds.find(x => x.uid === fresh);
+      assert.ok(/only 3 days old/.test(h.reasons.join()), JSON.stringify(h));
+      await admin.req('POST', '/api/admin', { action: 'hold-approve', uid: fresh });
+      assert.strictEqual(await c.signIn(fresh), '/');
+    } finally { process.env.ALT_NEW_DAYS = '0'; }
+  });
+  await t('a whole leak server pasted at once (thousands of IDs) goes in, counted and searchable', async () => {
+    const ids = [];
+    for (let i = 0; i < 4200; i++) ids.push(String(1100000000000000000n + BigInt(i * 7919)));
+    const blob = ids.map((x, i) => (i % 3 ? x : 'user#' + i + ' ' + x)).join('\n');
+    const r = await admin.req('POST', '/api/admin', { action: 'watch-add', ids: blob, note: 'Leak server dump' });
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.data.added, 4200);
+    const g = (await admin.req('GET', '/api/admin')).data;
+    assert.ok(g.watchTotal >= 4200); assert.strictEqual(g.watch.length, 300);
+    const f = await admin.req('POST', '/api/admin', { action: 'watch-find', uid: ids[4000] });
+    assert.strictEqual(f.data.entry.note, 'Leak server dump');
+    await admin.req('POST', '/api/admin', { action: 'watch-del', uid: ids[4000] });
+    assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'watch-find', uid: ids[4000] })).data.entry, null);
+  });
+  await t('watchlisting someone already in: held right away, signed out', async () => {
+    const r = await admin.req('POST', '/api/admin', { action: 'watch-add', ids: MEMBER, note: 'test' });
+    assert.strictEqual(r.data.members[0].uid, MEMBER);
+    assert.ok((await member.req('GET', '/api/me')).status >= 400);
+    assert.strictEqual(await member.signIn(MEMBER), '/?e=review');
+    await admin.req('POST', '/api/admin', { action: 'hold-approve', uid: MEMBER });
+    assert.strictEqual(await member.signIn(MEMBER), '/');
+    // approving also takes them off the watchlist
+    assert.ok(!(await admin.req('GET', '/api/admin')).data.watch.some(x => x.uid === MEMBER));
   });
 
   console.log('Auto-timeout for excessive ripping alerts');

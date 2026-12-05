@@ -26,10 +26,39 @@ function subtle(code, handle, uid, psid, stamp, color) {
     ghost('@' + handle, 19, 0.34, 1200, 29000 + (n % 7) * 1000),
     ghost('S-' + psid + ' \u00b7 ' + stamp, 18, 0.32, 1500, 37000 + (n % 5) * 1000),
     ghost(code, 20, 0.07, 30000, 1000),
+    // more short flashes at different sizes: each one has to be found and
+    // masked by hand, frame by frame
+    ghost(code, 30, 0.22, 900, 17000 + (n % 11) * 1000),
+    ghost(code + ' \u00b7 ' + String(uid).slice(-6), 14, 0.26, 1100, 25000 + (n % 13) * 1000),
     // hidden layers: too faint to notice, brought out by Admin > Forensics
     ghost(code + ' ' + uid + ' S-' + psid + ' ' + stamp, 15, 0.035, 45000, 500),
     at(code + ' S-' + psid, 330 + (n % 17) * 9, 200 + (n % 13) * 9, 13, 0.04)
-  ];
+  ].concat(lattice(code, uid, n));
+}
+// Against AI watermark removal (DaVinci Resolve object removal, inpainting
+// tools): those fill a mark with pixels from nearby frames where the spot is
+// clean. Moving marks give them that clean footage; marks that never move
+// don't. So: a faint grid of the member's code over the whole picture, in
+// light and dark (shows on any chart), at spots unique to this member.
+// Removing it means repainting most of the frame, which smears the content.
+// WATERMARK_LATTICE=0 turns it off; WATERMARK_LATTICE_ALPHA sets how faint.
+function lattice(code, uid, n) {
+  if (L.env('WATERMARK_LATTICE', '1') === '0') return [];
+  const alpha = Math.min(0.3, Math.max(0.02, parseFloat(L.env('WATERMARK_LATTICE_ALPHA', '0.06')) || 0.06));
+  const tag = code + ' ' + String(uid).slice(-4);
+  const out = [];
+  const h = require('crypto').createHash('sha256').update('grid:' + uid).digest();
+  const jx = h[0] % 150, jy = h[1] % 100, sh = h[2] % 160;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const light = (r + c + h[3]) % 2 === 0;
+      out.push({ type: 'text', text: tag, color: light ? '0xD8D8D8' : '0x2E2E2E',
+        size: String(13 + ((h[4] + r * 3 + c) % 3)), alpha: String(alpha),
+        x: String(30 + c * 330 + jx + (r % 2) * sh),
+        y: String(50 + r * 170 + jy + (c % 2) * 30) });
+    }
+  }
+  return out;
 }
 
 module.exports = async function (req, res) {
