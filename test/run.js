@@ -324,17 +324,17 @@ async function t(name, fn) {
   await t('watermark carries name, ID, playback session ID and time', async () => {
     const r = await member.req('POST', '/api/play', { id: L1, device: 'deviceBBBB' });
     const ann = JSON.parse(mocks.otps[mocks.otps.length - 1].body.annotate);
-    assert.strictEqual(ann.length, 19);
+    assert.strictEqual(ann.length, 18);
     // against AI removal: a fixed grid of the member's code over the whole frame,
     // light and dark, at spots unique to this member
-    const grid = ann.slice(10);
+    const grid = ann.slice(9);
     assert.strictEqual(grid.length, 9);
     assert.ok(grid.every(a => a.type === 'text' && a.text.indexOf(r.data.code) === 0 &&
-      Number(a.alpha) === 0.06));
+      Number(a.alpha) === 0.045));
     assert.ok(grid.some(a => a.color === '0xD8D8D8') && grid.some(a => a.color === '0x2E2E2E'));
     assert.strictEqual(new Set(grid.map(a => a.x + ',' + a.y)).size, 9);
     // hidden layers: barely there, carrying code, Discord ID, session and full date
-    const hid = ann.slice(0, 10).filter(a => Number(a.alpha) <= 0.04);
+    const hid = ann.slice(0, 9).filter(a => Number(a.alpha) <= 0.04);
     assert.strictEqual(hid.length, 2);
     assert.ok(hid[0].text.indexOf(MEMBER) > 0 && /\d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(hid[0].text));
     const ob = mocks.otps[mocks.otps.length - 1].body;

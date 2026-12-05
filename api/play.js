@@ -26,10 +26,9 @@ function subtle(code, handle, uid, psid, stamp, color) {
     ghost('@' + handle, 19, 0.34, 1200, 29000 + (n % 7) * 1000),
     ghost('S-' + psid + ' \u00b7 ' + stamp, 18, 0.32, 1500, 37000 + (n % 5) * 1000),
     ghost(code, 20, 0.07, 30000, 1000),
-    // more short flashes at different sizes: each one has to be found and
-    // masked by hand, frame by frame
-    ghost(code, 30, 0.22, 900, 17000 + (n % 11) * 1000),
-    ghost(code + ' \u00b7 ' + String(uid).slice(-6), 14, 0.26, 1100, 25000 + (n % 13) * 1000),
+    // one more short, small flash about once a minute, to be masked by hand
+    // (kept small and rare so it never gets in the way of a chart)
+    ghost(code + ' \u00b7 ' + String(uid).slice(-6), 13, 0.2, 1000, 52000 + (n % 13) * 1000),
     // hidden layers: too faint to notice, brought out by Admin > Forensics
     ghost(code + ' ' + uid + ' S-' + psid + ' ' + stamp, 15, 0.035, 45000, 500),
     at(code + ' S-' + psid, 330 + (n % 17) * 9, 200 + (n % 13) * 9, 13, 0.04)
@@ -44,7 +43,9 @@ function subtle(code, handle, uid, psid, stamp, color) {
 // WATERMARK_LATTICE=0 turns it off; WATERMARK_LATTICE_ALPHA sets how faint.
 function lattice(code, uid, n) {
   if (L.env('WATERMARK_LATTICE', '1') === '0') return [];
-  const alpha = Math.min(0.3, Math.max(0.02, parseFloat(L.env('WATERMARK_LATTICE_ALPHA', '0.06')) || 0.06));
+  // faint enough to read charts through, strong enough to survive re-encoding
+  const alpha = Math.min(0.3, Math.max(0.02,
+    parseFloat(L.env('WATERMARK_LATTICE_ALPHA', '0.045')) || 0.045));
   const tag = code + ' ' + String(uid).slice(-4);
   const out = [];
   const h = require('crypto').createHash('sha256').update('grid:' + uid).digest();
@@ -53,7 +54,7 @@ function lattice(code, uid, n) {
     for (let c = 0; c < 3; c++) {
       const light = (r + c + h[3]) % 2 === 0;
       out.push({ type: 'text', text: tag, color: light ? '0xD8D8D8' : '0x2E2E2E',
-        size: String(13 + ((h[4] + r * 3 + c) % 3)), alpha: String(alpha),
+        size: String(12 + ((h[4] + r * 3 + c) % 2)), alpha: String(alpha),
         x: String(30 + c * 330 + jx + (r % 2) * sh),
         y: String(50 + r * 170 + jy + (c % 2) * 30) });
     }
