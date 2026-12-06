@@ -1847,6 +1847,15 @@ button.jm-box:hover { border-color: var(--red); }
   color: #cfeaff; font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .06em;
   text-transform: uppercase; cursor: pointer; transition: border-color .2s, background .2s; }
 .vn-snap svg { width: 14px; height: 14px; }
+.cm { position: fixed; z-index: 2147483500; min-width: 196px; padding: 5px;
+  background: rgba(10, 15, 21, .98); border: 1px solid rgba(191, 226, 255, .18);
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, .85); animation: jfade .12s ease; }
+.cm-i { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 22px;
+  padding: 8px 11px; border: 0; background: none; color: #dbe6ef; font: 13px var(--sans);
+  text-align: left; cursor: pointer; }
+.cm-i:hover:not(:disabled) { background: rgba(143, 208, 255, .12); color: #fff; }
+.cm-i:disabled { color: var(--dim); cursor: default; }
+.cm-i kbd { color: var(--dim); font: 11px var(--sans); }
 .vt-tip { position: fixed; z-index: 700; padding: 5px 10px; pointer-events: none;
   background: rgba(8, 14, 20, .96); border: 1px solid rgba(143, 208, 255, .35); color: #dff0ff;
   font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .04em; white-space: nowrap;
@@ -3338,10 +3347,67 @@ button.jm-box:hover { border-color: var(--red); }
   }
   $('warn-ok').addEventListener('click', function () { $('warn').hidden = true; });
 
+  // Right-click in text areas: our own small menu (Cut, Copy, Paste, Select
+  // all), never the browser's, which carries Inspect. Everywhere else it's
+  // blocked as before.
+  var CM = null;
+  function cmClose() { if (CM) { CM.remove(); CM = null; } }
+  function cmZone(t) {
+    var n = t && t.nodeType === 3 ? t.parentNode : t;
+    return n && n.closest ? (n.closest('.jm, #vn-list, .je-th, .wt-c, #nw-list, .nt-p') ||
+      n.closest(FREE)) : null;
+  }
+  function cmOpen(e) {
+    cmClose();
+    var t = e.target, ed = editable(t) && !t.readOnly && !t.disabled;
+    var sel = window.getSelection ? String(window.getSelection()) : '';
+    var picked = ed ? (t.selectionEnd || 0) > (t.selectionStart || 0) : !!sel;
+    var m = el('div', 'cm'); m.setAttribute('data-lvr', '1'); m.setAttribute('role', 'menu');
+    function item(label, keys, on, fn) {
+      var b = el('button', 'cm-i'); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.appendChild(el('span', null, label)); b.appendChild(el('kbd', null, keys));
+      b.disabled = !on;
+      b.addEventListener('mousedown', function (x) { x.preventDefault(); });   // keep the selection
+      b.addEventListener('click', function () { cmClose(); fn(); });
+      m.appendChild(b);
+    }
+    var mac = /Mac/.test(navigator.platform || ''), k = mac ? '\u2318' : 'Ctrl+';
+    if (ed) item('Cut', k + 'X', picked, function () { t.focus(); document.execCommand('cut'); });
+    item('Copy', k + 'C', picked, function () { if (ed) t.focus(); document.execCommand('copy'); });
+    if (ed) {
+      item('Paste', k + 'V', true, function () {
+        t.focus();
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          toast('Use ' + k + 'V to paste.'); return;
+        }
+        navigator.clipboard.readText().then(function (txt) {
+          if (txt) document.execCommand('insertText', false, txt);
+        }, function () { toast('Use ' + k + 'V to paste.'); });
+      });
+    }
+    item('Select all', k + 'A', true, function () {
+      if (ed) { t.focus(); t.select(); return; }
+      var z = cmZone(t);
+      if (!z) return;
+      var rg = document.createRange(); rg.selectNodeContents(z);
+      var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+    });
+    document.body.appendChild(m);
+    var w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.min(e.clientX, innerWidth - w - 8) + 'px';
+    m.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
+    CM = m;
+  }
   document.addEventListener('contextmenu', function (e) {
-    if (freeText(e.target)) return;             // copy, paste, spelling fixes
+    if (freeText(e.target)) { stop(e); cmOpen(e); return; }
     blocked(e, 'Right-click');
   }, true);
+  ['mousedown', 'scroll', 'blur'].forEach(function (n) {
+    window.addEventListener(n, function (e) {
+      if (CM && !(e.target && e.target.closest && e.target.closest('.cm'))) cmClose();
+    }, true);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cmClose(); }, true);
   document.addEventListener('selectstart', function (e) {
     if (!freeText(e.target)) stop(e);
   }, true);
