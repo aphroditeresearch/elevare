@@ -568,6 +568,33 @@ async function t(name, fn) {
     for (const k of Array.from(mocks.store.keys())) if (/^elevare:hook:/.test(k)) mocks.store.delete(k);
   });
 
+  await t('devices, not browsers: Chrome and Brave on one PC count once; a new computer is still refused', async () => {
+    const U = '100000000000000009';
+    await admin.req('POST', '/api/admin', { action: 'devices-reset', uid: U });
+    const c = client(); await c.signIn(U);
+    const pc = (gpu, sw) => ({ sw: sw || 1920, sh: 1080, dpr: 100, cd: 24, tz: 'America/Chicago', gpu });
+    const play = (d, hw) => c.req('POST', '/api/play', { id: L1, device: d, take: true, hw });
+    const RTX = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+    // desktop: Chrome, then Brave, then Chrome again after clearing its data
+    assert.strictEqual((await play('desk-chrome0', pc(RTX))).status, 200);
+    assert.strictEqual((await play('desk-brave00', pc(RTX))).status, 200);
+    assert.strictEqual((await play('desk-cleared', pc(RTX))).status, 200);
+    // second desktop and a laptop
+    assert.strictEqual((await play('desk2-chrome', pc('ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11)'))).status, 200);
+    assert.strictEqual((await play('laptop-chrom', pc('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)', 1536))).status, 200);
+    // a browser that hides its graphics card, on a known computer's network: same computer
+    assert.strictEqual((await play('desk-strict0', pc(''))).status, 200);
+    // a 4th computer (a friend's) is refused
+    const r = await play('friend-pc000', pc('ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Direct3D11)'));
+    assert.strictEqual(r.status, 403); assert.strictEqual(r.data.error, 'device_limit');
+    // the admin report groups browsers by computer
+    const ev = (await admin.req('GET', '/api/admin?evidence=' + U)).data.devices;
+    assert.strictEqual(new Set(Object.values(ev).map(v => v.g)).size, 3);
+    assert.strictEqual(Object.keys(ev).length, 6);
+    await admin.req('POST', '/api/admin', { action: 'devices-reset', uid: U });
+    for (const k of Array.from(mocks.store.keys())) if (/^elevare:hook:/.test(k)) mocks.store.delete(k);
+  });
+
   await t('recorder extension on the page is logged and pings; other extensions only logged', async () => {
     await member.req('POST', '/api/me', { action: 'flag', kind: 'extension', detail: 'div#caprec-widget | text: 00:03' });
     await member.req('POST', '/api/me', { action: 'flag', kind: 'extension', detail: 'div.some-helper | text: ' });

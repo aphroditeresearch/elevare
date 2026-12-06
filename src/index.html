@@ -62,6 +62,9 @@ html, body {
   -webkit-touch-callout: none;
 }
 body { height: 100%; }
+/* the student's own words and the news can be selected and copied */
+#p-journal .jm, #vn-list .jm, .je-th .jm, #p-watcher .wt-t, #nw-list,
+.nt-p .nt-tg-t { -webkit-user-select: text; user-select: text; }
 img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 /* screenshots that open the viewer take clicks */
 .je-img, .jc-th img, .jlb img, .jgl img, .po-strip img, .po-part img, .lb-cert img, .apo-img {
@@ -1839,6 +1842,17 @@ button.jm-box:hover { border-color: var(--red); }
 .vn-ch:hover { color: var(--ink); }
 .vn-st { margin-left: auto; color: var(--muted); font: 12px var(--sans); }
 .vn-mode { display: inline-flex; border: 1px solid var(--line2); }
+.vn-snap { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px;
+  border: 1px solid rgba(143, 208, 255, .35); background: rgba(143, 208, 255, .06);
+  color: #cfeaff; font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .06em;
+  text-transform: uppercase; cursor: pointer; transition: border-color .2s, background .2s; }
+.vn-snap svg { width: 14px; height: 14px; }
+.vt-tip { position: fixed; z-index: 700; padding: 5px 10px; pointer-events: none;
+  background: rgba(8, 14, 20, .96); border: 1px solid rgba(143, 208, 255, .35); color: #dff0ff;
+  font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .04em; white-space: nowrap;
+  animation: jfade .15s ease; }
+.vn-snap:hover { border-color: rgba(143, 208, 255, .7); background: rgba(143, 208, 255, .12); }
+.vn-snap.done { border-color: #7fe0a8; color: #b9f3d0; }
 .vn-mode button { padding: 3px 10px; border: 0; background: none; color: var(--muted);
   font: 600 11px "Chakra Petch", var(--sans); letter-spacing: .06em; cursor: pointer; }
 .vn-mode button.on { background: rgba(143, 208, 255, .14); color: #dff0ff; }
@@ -2766,6 +2780,12 @@ button.jm-box:hover { border-color: var(--red); }
                 </span>
                 <a class="vn-ch" id="vn-ch" href="#journal"></a>
                 <span class="vn-st" id="vn-st"></span>
+                <button class="vn-snap" id="vn-snap" type="button"
+                  title="Save this exact moment to your notes (jump back to it any time)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0
+                    5 9.5C5 14.8 12 21 12 21z" fill="none" stroke="currentColor"
+                    stroke-width="1.8"/><circle cx="12" cy="9.5" r="2.4" fill="currentColor"/></svg>
+                  Snap moment</button>
               </div>
               <div class="vn-list" id="vn-list"></div>
               <div id="vn-comp"></div>
@@ -3279,6 +3299,23 @@ button.jm-box:hover { border-color: var(--red); }
     return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
       t.tagName === 'SELECT');
   }
+  // The student's own words and the news: right-click, copy, select all
+  // work here. The video and lecture pages stay locked.
+  var FREE = '#p-journal, #vn-list, #vn-comp, #p-watcher, #p-news, .nt-p, .je-th, .jgl-foot';
+  function freeText(t) {
+    if (editable(t)) return true;
+    var n = t && t.nodeType === 3 ? t.parentNode : t;
+    return !!(n && n.closest && n.closest(FREE));
+  }
+  // spelling suggestions in every box you type in (right-click shows them)
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' &&
+        /^(text|search|)$/.test(t.type || '') && !t.hasAttribute('list')))) {
+      t.spellcheck = true;
+      t.setAttribute('autocorrect', 'on'); t.setAttribute('autocapitalize', 'sentences');
+    }
+  }, true);
   function isAdm() { return !!(ME && ME.isAdmin); }
 
   // Visible warning + log entry for blocked actions (signed-in only).
@@ -3302,10 +3339,11 @@ button.jm-box:hover { border-color: var(--red); }
   $('warn-ok').addEventListener('click', function () { $('warn').hidden = true; });
 
   document.addEventListener('contextmenu', function (e) {
+    if (freeText(e.target)) return;             // copy, paste, spelling fixes
     blocked(e, 'Right-click');
   }, true);
   document.addEventListener('selectstart', function (e) {
-    if (!editable(e.target)) stop(e);
+    if (!freeText(e.target)) stop(e);
   }, true);
   // no dragging images, the video or the logo out of the page
   document.addEventListener('dragstart', function (e) {
@@ -3313,7 +3351,9 @@ button.jm-box:hover { border-color: var(--red); }
   }, true);
   ['copy', 'cut'].forEach(function (n) {
     document.addEventListener(n, function (e) {
-      if (!editable(e.target)) blocked(e, 'Copying');
+      var sel = window.getSelection && window.getSelection();
+      var from = sel && sel.anchorNode;
+      if (!freeText(e.target) && !(from && freeText(from))) blocked(e, 'Copying');
     }, true);
   });
   window.addEventListener('beforeprint', function (e) {
@@ -3334,7 +3374,18 @@ button.jm-box:hover { border-color: var(--red); }
       return blocked(e, 'View page source');
     if (mod && k === 's') return blocked(e, 'Save page');
     if (mod && k === 'p') return blocked(e, 'Print');
-    if (mod && k === 'a' && !editable(e.target)) return stop(e);
+    if (mod && k === 'a' && !editable(e.target)) {
+      // select all: just the text you're in (a journal channel, notes...)
+      var zone = freeText(e.target) && e.target.closest ?
+        (e.target.closest('.jm, #vn-list, .je-th, .wt-c, #nw-list, .nt-p') ||
+         e.target.closest(FREE)) : null;
+      stop(e);
+      if (zone) {
+        var rg = document.createRange(); rg.selectNodeContents(zone);
+        var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+      }
+      return;
+    }
     if (e.metaKey && e.shiftKey) {
       shield(true, 3000);
       if (Date.now() - lastKeysFlag > 30000 && /^[345]$/.test(k)) {
@@ -3832,6 +3883,185 @@ button.jm-box:hover { border-color: var(--red); }
 
   // ---------- screenshots ----------
   var JIMG_WAIT = {};
+  // ---------- hover a note's timestamp: the video shows that moment ----------
+  // After a short pause on the timestamp the player pauses there; moving off
+  // puts it back where it was (still playing if it was). Clicking keeps it.
+  var PEEK = { t: null, prev: null, tip: null };
+  function vtPeek(e, keep, anchor) {
+    clearTimeout(PEEK.t);
+    var v = vnPlayer();
+    if (PEEK.tip) { PEEK.tip.remove(); PEEK.tip = null; }
+    if (!e) {
+      if (PEEK.prev && v && !keep) {
+        var p = PEEK.prev;
+        try { v.currentTime = p.t; if (!p.paused) v.play(); } catch (x) {}
+      }
+      PEEK.prev = null;
+      return;
+    }
+    if (!v) return;
+    PEEK.t = setTimeout(function () {
+      // not past what they've watched on a lecture they're still working through
+      if (noSkip() && REACH.id === current.id && e.vt > REACH.t + 3) {
+        peekTip(anchor, 'Watch up to ' + vClock(e.vt) + ' first');
+        return;
+      }
+      try {
+        if (!PEEK.prev) PEEK.prev = { t: v.currentTime || 0, paused: !!v.paused };
+        v.pause(); v.currentTime = e.vt;
+      } catch (x) { return; }
+      peekTip(anchor, 'Previewing ' + vClock(e.vt) + '  \u00b7  click to jump here');
+    }, 280);
+  }
+  // the notes list can redraw under the pointer: restore whenever the
+  // pointer is anywhere but a timestamp
+  function peekAway(ev) {
+    if ((PEEK.prev || PEEK.tip) && !(ev.target.closest && ev.target.closest('.je-vt'))) {
+      vtPeek(null, false);
+    }
+  }
+  document.addEventListener('mouseover', peekAway, true);
+  document.addEventListener('mousemove', peekAway, true);
+  function peekTip(anchor, text) {
+    if (!anchor) return;
+    var t = el('div', 'vt-tip', text); t.setAttribute('data-lvr', '1');
+    var r = anchor.getBoundingClientRect();
+    t.style.left = Math.round(r.left) + 'px'; t.style.top = Math.round(r.top - 34) + 'px';
+    document.body.appendChild(t); PEEK.tip = t;
+  }
+
+  // ---------- export: the journal as one file the member keeps ----------
+  // Everything (or one channel), with its screenshots, lecture timestamps and
+  // mentor replies, in a single page that opens anywhere and prints to PDF.
+  function jEsc(x) {
+    return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function jExpText(x) {
+    return String(x || '').split('\n').map(function (ln) {
+      var h = /^#{1,3}\s+(.*)$/.exec(ln), t = /^\s*[-*] \[( |x)\]\s+(.*)$/i.exec(ln);
+      var b = /^\s*[-*]\s+(.*)$/.exec(ln);
+      var f = function (y) {
+        return jEsc(y).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
+      };
+      if (h) return '<h4>' + f(h[1]) + '</h4>';
+      if (t) return '<div class="todo">' + (t[1].toLowerCase() === 'x' ? '\u2611' : '\u2610') +
+        ' ' + f(t[2]) + '</div>';
+      if (b) return '<div class="li">\u2022 ' + f(b[1]) + '</div>';
+      return ln.trim() ? '<p>' + f(ln) + '</p>' : '<br>';
+    }).join('');
+  }
+  function jExport(u, who, chanId) {
+    toast('Preparing your journal\u2026');
+    jApi(u, { action: 'export' }, function (st0, d) {
+      if (st0 !== 200) { toast('Couldn\u2019t export right now. Try again in a minute.'); return; }
+      var chans = (d.chans || []).filter(function (c) {
+        return (!chanId || c.id === chanId) && c.entries && c.entries.length;
+      });
+      if (!chans.length) { toast('Nothing to export yet.'); return; }
+      // every screenshot, a few at a time
+      var ids = [];
+      chans.forEach(function (c) {
+        c.entries.forEach(function (e) { (e.im || []).forEach(function (id) { ids.push(id); }); });
+      });
+      var pics = {}, at = 0, busy = 0, done = 0;
+      function more() {
+        while (busy < 4 && at < ids.length) {
+          (function (id) {
+            busy++;
+            var k = u + ':' + id;
+            if (JIMG[k]) { pics[id] = JIMG[k]; busy--; done++; return; }
+            jApi(u, { action: 'img', id: id }, function (s2, x) {
+              if (s2 === 200 && x.image) pics[id] = JIMG[k] = x.image;
+              busy--; done++;
+              if (done === ids.length) build(); else more();
+            });
+          })(ids[at++]);
+        }
+        if (done === ids.length && !busy) build();
+      }
+      var built = false;
+      function build() {
+        if (built) return; built = true;
+        var order = (d.cats || []).slice();
+        chans.forEach(function (c) { if (order.indexOf(c.cat) < 0) order.push(c.cat); });
+        var total = 0, out = [];
+        order.forEach(function (cat) {
+          var cs = chans.filter(function (c) { return c.cat === cat; });
+          if (!cs.length) return;
+          out.push('<h2 class="cat">' + jEsc(cat || 'Journal') + '</h2>');
+          cs.forEach(function (c) {
+            out.push('<section><h3># ' + jEsc(c.name) + '<span>' + c.entries.length +
+              (c.entries.length === 1 ? ' entry' : ' entries') + '</span></h3>');
+            c.entries.forEach(function (e) {
+              total++;
+              var when = new Date(e.at);
+              var dopt = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+              out.push('<article><div class="when">' +
+                jEsc(when.toLocaleDateString(undefined, dopt)) + '  \u00b7  ' +
+                jEsc(when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) +
+                (e.vt ? '<span class="vt">\u25b6 ' + jEsc(vClock(e.vt)) + ' in the lecture</span>' :
+                  '') + '</div>' + jExpText(e.x));
+              (e.im || []).forEach(function (id) {
+                if (pics[id]) out.push('<img src="' + pics[id] + '" alt="Screenshot">');
+              });
+              (e.rp || []).forEach(function (rp) {
+                out.push('<blockquote><b>' + jEsc(rp.n) + '</b>' + (rp.m ?
+                  '<span class="tag">Mentor</span>' : '') + '<span class="rw">' +
+                  jEsc(new Date(rp.at).toLocaleString()) + '</span>' + jExpText(rp.x) +
+                  '</blockquote>');
+              });
+              out.push('</article>');
+            });
+            out.push('</section>');
+          });
+        });
+        var name = (who && who.name) || 'Journal';
+        var title = name + (chanId ? ' \u00b7 # ' + chans[0].name : '') + ' \u00b7 Trading journal';
+        var css = 'body{margin:0;background:#f6f7f9;color:#14181f;font:15px/1.6 -apple-system,' +
+          'Segoe UI,Roboto,Helvetica,Arial,sans-serif}main{max-width:820px;margin:0 auto;' +
+          'padding:48px 28px 80px}header{border-bottom:2px solid #14181f;padding-bottom:18px;' +
+          'margin-bottom:10px}header h1{margin:0;font-size:28px;letter-spacing:-.01em}header p' +
+          '{margin:6px 0 0;color:#5a6472;font-size:13px}h2.cat{margin:42px 0 6px;font-size:12px;' +
+          'letter-spacing:.14em;text-transform:uppercase;color:#5a6472}' +
+          'section{margin:14px 0 30px}' +
+          'h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px;' +
+          'padding:10px 0;border-bottom:1px solid #d9dde3;font-size:19px}h3 span{font-size:12px;' +
+          'font-weight:400;color:#7a8492}article{padding:14px 0;border-bottom:1px solid #eceef2;' +
+          'page-break-inside:avoid}.when{color:#7a8492;font-size:12px;margin-bottom:6px}.vt{' +
+          'margin-left:10px;padding:1px 8px;border:1px solid #c9d3df;border-radius:3px;color:' +
+          '#2b5d8a}p{margin:0 0 6px}h4{margin:10px 0 4px;font-size:16px}code{background:#eef1f5;' +
+          'padding:1px 5px;border-radius:3px;font-size:13px}.todo,.li{margin:2px 0}img{display:' +
+          'block;max-width:100%;margin:10px 0;border:1px solid #d9dde3;border-radius:4px}' +
+          'blockquote{margin:10px 0 4px;padding:8px 14px;border-left:3px solid #2b5d8a;' +
+          'background:#eef4fa}blockquote b{font-size:13px}.tag{margin-left:8px;padding:0 6px;' +
+          'border:1px solid #2b5d8a;color:#2b5d8a;font-size:10px;letter-spacing:.08em;' +
+          'text-transform:uppercase}' +
+          '.rw{margin-left:8px;color:#7a8492;font-size:11px}a{color:#2b5d8a}@media print{body{' +
+          'background:#fff}main{padding:0}}';
+        var html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' +
+          jEsc(title) + '</title><meta name="viewport" content="width=device-width,' +
+          'initial-scale=1"><style>' + css + '</style></head><body><main><header><h1>' +
+          jEsc(title) + '</h1><p>' + total + (total === 1 ? ' entry' : ' entries') +
+          '  \u00b7  exported ' + jEsc(new Date().toLocaleString()) + ' from Elevare' +
+          '. Print this page to save it as a PDF.</p></header>' + out.join('') +
+          '</main></body></html>';
+        var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        var a = document.createElement('a'); a.setAttribute('data-lvr', '1');
+        a.href = URL.createObjectURL(blob);
+        a.download = ('Elevare journal - ' + name + (chanId ? ' - ' + chans[0].name : '') +
+          ' - ' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, ' ') + '.html';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () {
+          URL.revokeObjectURL(a.href); if (a.parentNode) a.remove();
+        }, 4000);
+        toast('Journal exported: ' + total + (total === 1 ? ' entry.' : ' entries.'));
+      }
+      if (!ids.length) build(); else more();
+    });
+  }
   function jImg(u, id, img, onLoad) {
     var k = u + ':' + id;
     img.addEventListener('load', function () { if (onLoad) onLoad(); });
@@ -4065,8 +4295,12 @@ button.jm-box:hover { border-color: var(--red); }
     }
     if (e.vt !== undefined && e.vt !== null) {
       var vt = el('button', 'je-vt', '\u25b6 ' + vClock(e.vt)); vt.type = 'button';
-      vt.title = c.onTime ? 'Jump to this moment' : '';
-      vt.addEventListener('click', function () { if (c.onTime) c.onTime(e); });
+      vt.title = c.onTime ? 'Hover to preview, click to jump to this moment' : '';
+      vt.addEventListener('click', function () { vtPeek(null, true); if (c.onTime) c.onTime(e); });
+      if (c.onTime) {
+        vt.addEventListener('mouseenter', function () { vtPeek(e, false, vt); });
+        vt.addEventListener('mouseleave', function () { vtPeek(null, false); });
+      }
       body.appendChild(vt);
     }
     if (c.editing && c.editing(e)) {
@@ -4712,6 +4946,10 @@ button.jm-box:hover { border-color: var(--red); }
         });
       }
       if (V.cur) {
+        top.appendChild(mini(V.cur === '*' ? 'Export journal' : 'Export channel', 'jr-rec',
+          'Download as a file you can keep, open anywhere and print to PDF', function () {
+            jExport(o.u, o.who, V.cur === '*' ? null : V.cur);
+          }));
         top.appendChild(mini('Recap view', 'jr-rec', 'Open a clean full-screen recap',
           function () {
             var list = (V.cur === '*' ? V.feed : st.ent[V.cur]) || [];
@@ -5084,6 +5322,7 @@ button.jm-box:hover { border-color: var(--red); }
       setCls(b, 'on', b.getAttribute('data-m') === mode);
     });
     $('vn-comp').hidden = mode === 'all';
+    $('vn-snap').hidden = mode === 'all';
     $('vn-ch').hidden = mode === 'all';
     if (mode === 'all') {
       VN.all = null; vnDraw();
@@ -5129,6 +5368,16 @@ button.jm-box:hover { border-color: var(--red); }
       vnDraw();
     });
   }
+  // one click: a note at this exact moment, which jumps back to it later
+  $('vn-snap').addEventListener('click', function () {
+    var v = vnPlayer(), t = v ? v.currentTime || 0 : 0;
+    if (!VN.it || VN.mode === 'all') return;
+    if (!(t > 0)) { toast('Start the video, then snap the moment you want to keep.'); return; }
+    vnSend('Moment at ' + vClock(t) + ' in \u201c' + VN.it.title + '\u201d', []);
+    var b = $('vn-snap'); setCls(b, 'done', true);
+    toast('Saved ' + vClock(t) + ' to your notes.');
+    setTimeout(function () { setCls(b, 'done', false); }, 1600);
+  });
   function vnSend(text, imgs) {
     var it = VN.it, list = VN.list, v = vnPlayer();
     var t = v ? v.currentTime || 0 : 0;
@@ -6827,7 +7076,7 @@ button.jm-box:hover { border-color: var(--red); }
     }
     var it = current;
     $('pmsg').hidden = true;
-    api('POST', '/api/play', { id: it.id, device: DEVICE, take: !!take },
+    api('POST', '/api/play', { id: it.id, device: DEVICE, take: !!take, hw: hwInfo() },
       function (st, d) {
         if (current !== it) return;
         if (st === 200 && d.otp) return mount(d);
@@ -6861,7 +7110,7 @@ button.jm-box:hover { border-color: var(--red); }
         }
         if (st === 403 && d.error === 'device_limit') {
           return pmsg('This account is already used on ' + (d.limit || 3) +
-            ' browsers this month, the most allowed. Watch on one of those,' +
+            ' devices this month, the most allowed. Watch on one of those,' +
             ' or ask an admin to reset your devices.', 'OK',
             function () { unmount(); });
         }
@@ -7766,12 +8015,23 @@ button.jm-box:hover { border-color: var(--red); }
           '    Unlocked all: ' + (d.unlocked ? 'yes' : 'no') +
           '    Lectures completed: ' + d.done.length);
         L.push('');
-        var dk = Object.keys(d.devices || {});
-        L.push('AUTHORISED BROWSERS (' + dk.length + ')');
+        // grouped by computer: browsers on the same machine count once
+        var dk = Object.keys(d.devices || {}), byG = {};
         dk.forEach(function (k) {
-          var v = d.devices[k] || {};
-          L.push('  ' + k + '  first ' + iso(v.first) + '  last ' + iso(v.last) +
-            '  ' + (v.ip || '') + '  ' + (v.ua || ''));
+          var g = (d.devices[k] || {}).g || k;
+          (byG[g] = byG[g] || []).push(k);
+        });
+        L.push('AUTHORISED DEVICES (' + Object.keys(byG).length + ' computers, ' + dk.length +
+          ' browsers)');
+        Object.keys(byG).forEach(function (g, gi) {
+          var first = d.devices[byG[g][0]] || {};
+          L.push('  Device ' + (gi + 1) + (first.hw ? '  ' + first.hw.base +
+            (first.hw.gpu ? '  ' + first.hw.gpu : '') : ''));
+          byG[g].forEach(function (k) {
+            var v = d.devices[k] || {};
+            L.push('    ' + k + '  first ' + iso(v.first) + '  last ' + iso(v.last) +
+              '  ' + (v.ip || '') + '  ' + (v.ua || ''));
+          });
         });
         L.push('');
         L.push('ACTIVITY (newest first, ' + d.history.length + ' events)');
@@ -8842,6 +9102,16 @@ button.jm-box:hover { border-color: var(--red); }
   // step for recording protected video (recorder makers say so). With it
   // off, Chrome draws with a software renderer that the page can see.
   var GPU_INFO = '', gpuFlagged = false, gpuState = null, VM = false;
+  // What the computer itself looks like (the same in every browser on it), so
+  // the device limit counts computers, not browsers: screen, colour depth,
+  // time zone and graphics card.
+  function hwInfo() {
+    noGpu();
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { tz = ''; }
+    return { sw: screen.width, sh: screen.height, dpr: Math.round((devicePixelRatio || 1) * 100),
+      cd: screen.colorDepth, tz: tz, gpu: GPU_INFO === 'no WebGL' ? '' : GPU_INFO };
+  }
   function noGpu() {
     if (DEMO) return false;
     if (gpuState !== null) return gpuState;

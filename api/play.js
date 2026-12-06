@@ -62,6 +62,24 @@ function lattice(code, uid, n) {
   return out;
 }
 
+// The computer, as every browser on it reports it. base: operating system,
+// screen, sharpness, colour depth, time zone; gpu: graphics card (model only).
+function machine(h, req) {
+  if (!h || typeof h !== 'object') return null;
+  const ua = String(req.headers['user-agent'] || '');
+  const os = /Windows/.test(ua) ? 'win' : /Mac OS X|Macintosh/.test(ua) ? 'mac' :
+    /CrOS/.test(ua) ? 'cros' : /Linux/.test(ua) ? 'linux' : 'other';
+  const n = v => Math.max(0, Math.min(100000, parseInt(v, 10) || 0));
+  const w = n(h.sw), hh = n(h.sh);
+  if (!w || !hh) return null;
+  const base = [os, Math.max(w, hh) + 'x' + Math.min(w, hh), n(h.dpr), n(h.cd),
+    String(h.tz || '').slice(0, 40)].join('|');
+  const gpu = String(h.gpu || '').toLowerCase()
+    .replace(/\(0x[0-9a-f]+\)/g, '').replace(/direct3d.*$|vs_\d.*$|opengl.*$|metal.*$/g, '')
+    .replace(/[^a-z0-9]+/g, ' ').replace(/\b(angle|google|inc)\b/g, '').trim().slice(0, 80);
+  return { base, gpu };
+}
+
 module.exports = async function (req, res) {
   if (!L.guard(req, res, ['POST'])) return;
   try {
@@ -180,8 +198,11 @@ module.exports = async function (req, res) {
       await L.kv('EXPIRE', dkey, 2 * 86400);
     }
 
-    // Authorised browsers: each member may use DEVICE_LIMIT browsers
-    // (default 3) within 30 days. A new one past the limit is refused.
+    // Authorised devices: each member may use DEVICE_LIMIT computers
+    // (default 3) within 30 days. Browsers on the same computer (Chrome and
+    // Brave, or the same browser after clearing its data) count once: same
+    // operating system, screen, colour depth, time zone and graphics card,
+    // or the same network when the graphics card can't be read.
     const lim = parseInt(L.env('DEVICE_LIMIT', '3'), 10);
     const dvs = L.K('devs:' + s.uid);
     const flat = (await L.kv('HGETALL', dvs)) || [];
@@ -191,12 +212,29 @@ module.exports = async function (req, res) {
       if (r && Date.now() - r.last < 30 * 86400000) known[flat[i]] = r;
       else await L.kv('HDEL', dvs, flat[i]);
     }
-    if (!known[device] && lim > 0 && !s.admin && Object.keys(known).length >= lim) {
-      await L.alert('device-limit', s, 'new browser refused (' + lim + ' already in use)', req);
+    const hw = machine(b.hw, req);
+    let group = known[device] ? (known[device].g || device) : '';
+    if (!group && hw) {
+      for (const id of Object.keys(known)) {
+        const k = known[id];
+        if (!k.hw || k.hw.base !== hw.base) continue;
+        // both name a graphics card: it decides. One can't be read: same network.
+        const same = hw.gpu && k.hw.gpu ? hw.gpu === k.hw.gpu : k.ip === L.ip(req);
+        if (same) {
+          group = k.g || id;
+          if (!hw.gpu) hw.gpu = k.hw.gpu;          // it's that computer: same card
+          break;
+        }
+      }
+    }
+    const groups = new Set(Object.keys(known).map(id => known[id].g || id));
+    if (!group && lim > 0 && !s.admin && groups.size >= lim) {
+      await L.alert('device-limit', s, 'new device refused (' + lim + ' already in use)', req);
       return L.json(res, 403, { error: 'device_limit', limit: lim });
     }
     await L.kv('HSET', dvs, device, JSON.stringify({
       first: known[device] ? known[device].first : Date.now(), last: Date.now(),
+      g: group || device, hw: hw || (known[device] && known[device].hw) || null,
       ip: L.ip(req), ua: String(req.headers['user-agent'] || '').slice(0, 160) }));
 
     await L.kv('SET', dk, device, 'EX', DEVICE_TTL);

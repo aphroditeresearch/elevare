@@ -232,6 +232,18 @@ module.exports = async function (req, res) {
         entries: ch ? await readChan(uid, ch.id) : [] });
     }
 
+    // the whole journal in one go, for a download the member keeps
+    if (a === 'export') {
+      if (!(await L.rateLimit('jexport:' + s.uid, 20, 3600))) return L.json(res, 429, { error: 'slow' });
+      const ix = await loadIndex(who, !other);
+      if (!ix) return L.json(res, 200, { cats: [], chans: [] });
+      const chans = ix.chans.filter(c => c.n);
+      const lists = await mget(chans.map(c => CK(who, c.id)));
+      return L.json(res, 200, { cats: ix.cats || [],
+        chans: chans.map((c, i) => ({ id: c.id, name: c.name, cat: c.cat, vid: c.vid || null,
+          entries: parse(lists[i], []) })) });
+    }
+
     // every member's notes on one video, for a mentor to read and reply to
     if (a === 'video-all') {
       if (!s.admin) return L.json(res, 403, { error: 'forbidden' });
