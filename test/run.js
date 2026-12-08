@@ -1218,6 +1218,11 @@ async function t(name, fn) {
         (await admin.req('GET', '/api/admin')).data.poskip.indexOf(MEMBER) >= 0);
       await admin.req('POST', '/api/admin', { action: 'pounskip', uid: MEMBER });
       assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
+      // or listed in PAYOUT_SKIP in Vercel
+      process.env.PAYOUT_SKIP = '123, ' + MEMBER;
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, false);
+      delete process.env.PAYOUT_SKIP;
+      assert.strictEqual((await member.req('GET', '/api/me')).data.payoutLock, true);
     } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 

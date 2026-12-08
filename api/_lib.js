@@ -248,13 +248,21 @@ async function noteNewContent(c) {
   }
 }
 
+// Members let into lectures without a payout (still in order). Same as
+// pressing Skip payout in Admin > Members, for when nobody can get to it.
+const PAYOUT_SKIP_IDS = [
+  '1037819923319246909'           // added 2026-12-08 at the owner's request
+];
 // Lectures stay locked until the member has a payout approved on the site
 // (PAYOUT_LOCK=0 in Vercel turns this off). Admins and members the owner
 // unlocked are never held. Remembered once found; re-checked after a review.
 async function payoutOpen(uid) {
   if (env('PAYOUT_LOCK', '1') === '0') return true;
   if ((await kv('SISMEMBER', K('po:ok'), String(uid))) === 1) return true;
-  // let in by an admin without a payout (Admin > Members > Skip payout)
+  // let in by an admin without a payout (Admin > Members > Skip payout), or
+  // listed here / in PAYOUT_SKIP in Vercel (Discord IDs, commas or spaces)
+  if (PAYOUT_SKIP_IDS.indexOf(String(uid)) >= 0 ||
+      String(env('PAYOUT_SKIP', '')).split(/[\s,;]+/).indexOf(String(uid)) >= 0) return true;
   if ((await kv('SISMEMBER', K('po:skip'), String(uid))) === 1) return true;
   const ids = (await kv('SMEMBERS', K('po:u:' + uid))) || [];
   for (const id of ids) {
