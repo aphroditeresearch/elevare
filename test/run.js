@@ -780,9 +780,27 @@ async function t(name, fn) {
     const r = await J(member, { action: 'index' });
     assert.strictEqual(r.status, 200);
     assert.deepStrictEqual(r.data.cats, ['Trade Journal', 'Markups', 'Daily Thesis']);
-    assert.deepStrictEqual(r.data.chans.map(c => c.cat + '/' + c.name),
+    assert.deepStrictEqual(r.data.chans.filter(c => !c.vid).map(c => c.cat + '/' + c.name),
       ['Trade Journal/trade-executions', 'Markups/markups', 'Daily Thesis/daily-thesis']);
     assert.ok(r.data.chans.every(c => c.n === 0));
+  });
+  await t('every lecture already has its (empty) channel, in lecture order; new ones join', async () => {
+    let r = await J(member, { action: 'index' });
+    const vids = r.data.chans.filter(c => c.vid);
+    assert.ok(vids.length > 0 && vids.every(c => c.cat === 'Lectures' && c.n === 0));
+    const before = vids.length;
+    const sec = (await admin.req('POST', '/api/admin', { action: 'section-save', kind: 'lecture', title: 'Slot New' })).data.section.id;
+    const nw = await readyLecture(sec, 'Brand New Lecture');
+    r = await J(member, { action: 'index' });
+    const after = r.data.chans.filter(c => c.vid);
+    assert.strictEqual(after.length, before + 1);
+    assert.strictEqual(after[after.length - 1].vid, nw);          // last lecture, last slot
+    // opening the journal again adds nothing twice
+    r = await J(member, { action: 'index' });
+    assert.strictEqual(r.data.chans.filter(c => c.vid).length, before + 1);
+    // a first note goes into that slot, not a new channel
+    const p = await J(member, { action: 'post', vid: nw, x: 'first note' });
+    assert.strictEqual(p.data.chan.id, after[after.length - 1].id);
   });
   await t('members make, rename and delete their own categories', async () => {
     const c = await J(member, { action: 'cat', name: 'Psychology' });

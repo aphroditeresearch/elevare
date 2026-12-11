@@ -99,6 +99,22 @@ async function readChan(uid, ch) {
   return Array.isArray(list) ? list : [];
 }
 
+// Every lecture the member can see has its channel ready (empty until they
+// write), so the Lectures list always reads 1, 2, 3 ... and a first note lands
+// in its own place. New lectures get theirs the next time the journal opens.
+async function lectureSlots(uid, ix, c, s) {
+  const have = {};
+  ix.chans.forEach(ch => { if (ch.vid) have[ch.vid] = true; });
+  let added = 0;
+  L.lectureOrder(c).forEach(it => {
+    if (have[it.id] || !visibleItem(c, s, it.id) || ix.chans.length >= MAX.chans) return;
+    ix.chans.push({ id: id36(), cat: KIND_CAT.lecture, name: slug(it.title), vid: it.id,
+      n: 0, up: 0 });
+    added++;
+  });
+  if (added) await saveIndex(uid, ix);
+}
+
 // what the member may see of the library (same rules as the lecture list)
 function visibleItem(c, s, id) {
   const it = c.items.find(x => x.id === id);
@@ -189,7 +205,9 @@ module.exports = async function (req, res) {
     if (a === 'index') {
       const ix = await loadIndex(who, !other);
       if (!ix) return L.json(res, 404, { error: 'not_found' });
-      return L.json(res, 200, present(ix, await L.loadContent()));
+      const c = await L.loadContent();
+      if (!other) await lectureSlots(who, ix, c, s);
+      return L.json(res, 200, present(ix, c));
     }
 
     if (a === 'open') {
