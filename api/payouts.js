@@ -224,7 +224,10 @@ module.exports = async function (req, res) {
         addedBy: p.addedBy || '', anote: p.anote || '' });
       return L.json(res, 200, {
         pending: list.filter(p => p.status === 'pending').map(pick),
-        done: list.filter(p => p.status !== 'pending').slice(0, 60).map(pick)
+        done: list.filter(p => p.status === 'approved').slice(0, 60).map(pick),
+        // every denied payout (newest review first), for the Denied tab
+        denied: list.filter(p => p.status === 'rejected')
+          .sort((x, y) => (y.rt || y.t) - (x.rt || x.t)).slice(0, 300).map(pick)
       });
     }
     if (a === 'review') {

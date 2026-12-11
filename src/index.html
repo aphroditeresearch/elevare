@@ -2046,6 +2046,20 @@ button.jm-box:hover { border-color: var(--red); }
 .apo-row b { color: var(--ink); }
 .pmuted { color: var(--muted); }
 .apo-done .sb { margin-left: auto; }
+.apo-dh { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.apo-dh h3 { margin: 0; }
+.apo-tabs { display: inline-flex; border: 1px solid var(--line2); }
+.apo-tab { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border: 0;
+  background: none; color: var(--muted); font: 600 12px "Chakra Petch", var(--sans);
+  letter-spacing: .06em; cursor: pointer; }
+.apo-tab span { padding: 0 6px; background: rgba(255, 255, 255, .06); color: var(--soft);
+  font-size: 11px; }
+.apo-tab.on { background: rgba(143, 208, 255, .14); color: #dff0ff; }
+.apo-den { align-items: flex-start; }
+.apo-dw { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.apo-why { color: #f0b4b6; font-size: 13px; }
+.apo-den .apo-dacts { display: flex; gap: 8px; flex: none; }
+.apo-done .apo-den .sb { margin-left: 0; }
 
 /* ---- notifications ---- */
 .nt { position: relative; margin-left: 6px; }
@@ -6285,7 +6299,11 @@ button.jm-box:hover { border-color: var(--red); }
     box.appendChild(el('h3', null, 'Payouts waiting for review'));
     var q = el('div', 'apo-q'); box.appendChild(q);
     var done = el('div', 'abox');
-    done.appendChild(el('h3', null, 'Reviewed'));
+    var dh = el('div', 'apo-dh');
+    dh.appendChild(el('h3', null, 'Reviewed'));
+    var tabs = el('div', 'apo-tabs');
+    dh.appendChild(tabs);
+    done.appendChild(dh);
     var dl = el('div', 'apo-done'); done.appendChild(dl);
     host.appendChild(box); host.appendChild(done);
     q.appendChild(el('p', 'pmuted', 'Loading\u2026'));
@@ -6370,7 +6388,17 @@ button.jm-box:hover { border-color: var(--red); }
         c.appendChild(meta);
         q.appendChild(c);
       });
-      if (!d.done.length) dl.appendChild(el('p', 'pmuted', 'No reviewed payouts yet.'));
+      // Approved / Denied
+      var denied = d.denied || [];
+      [['ok', 'Approved', d.done.length], ['no', 'Denied', denied.length]].forEach(function (t) {
+        var b = el('button', 'apo-tab' + (APO_TAB === t[0] ? ' on' : ''));
+        b.type = 'button'; b.appendChild(document.createTextNode(t[1]));
+        b.appendChild(el('span', null, String(t[2])));
+        b.addEventListener('click', function () { APO_TAB = t[0]; admRender(); });
+        tabs.appendChild(b);
+      });
+      if (APO_TAB === 'no') return drawDenied(denied);
+      if (!d.done.length) dl.appendChild(el('p', 'pmuted', 'No approved payouts yet.'));
       d.done.forEach(function (p) {
         var r = el('div', 'apo-row');
         r.appendChild(el('span', 'po-st ' + p.status, STATUS[p.status]));
@@ -6389,7 +6417,64 @@ button.jm-box:hover { border-color: var(--red); }
         dl.appendChild(r);
       });
     });
+    // denied payouts: why, by whom, their screenshots, and a way back
+    function drawDenied(list) {
+      if (!list.length) { dl.appendChild(el('p', 'pmuted', 'No denied payouts.')); return; }
+      list.forEach(function (p) {
+        var r = el('div', 'apo-row apo-den');
+        r.appendChild(el('span', 'po-st rejected', STATUS.rejected));
+        r.appendChild(el('b', null, money(p.amount, p.amount % 1 !== 0)));
+        var w = el('div', 'apo-dw');
+        w.appendChild(el('span', null, p.name + '  \u00b7  ' + p.uid));
+        w.appendChild(el('span', 'pmuted', p.firm + '  \u00b7  paid ' + p.date +
+          (p.n > 1 ? '  \u00b7  ' + p.n + ' screenshots' : '')));
+        w.appendChild(el('span', 'apo-why', p.note ? 'Reason: ' + p.note : 'No reason given'));
+        w.appendChild(el('span', 'pmuted', 'Denied' + (p.by ? ' by ' + p.by : '') +
+          (p.rt ? '  \u00b7  ' + new Date(p.rt).toLocaleString() : '')));
+        r.appendChild(w);
+        var acts = el('div', 'apo-dacts');
+        var view = btn('View', 'line sm', function () {
+          view.disabled = true;
+          var srcs = [], left = p.n || 1;
+          for (var k = 0; k < (p.n || 1); k++) {
+            (function (k) {
+              api('POST', '/api/payouts', { action: 'img', id: p.id, n: k }, function (s2, i2) {
+                srcs[k] = s2 === 200 && i2.image ? i2.image : '';
+                if (--left) return;
+                view.disabled = false;
+                var got = srcs.filter(Boolean);
+                if (!got.length) { toast('The screenshots are no longer stored.'); return; }
+                jGallery(got[0], got, { caps: srcs.map(function (x, n) {
+                  return p.parts && p.parts[n] !== undefined ?
+                    money(p.parts[n], p.parts[n] % 1 !== 0) : '';
+                }).filter(function (x, n) { return !!srcs[n]; }) });
+              });
+            })(k);
+          }
+        });
+        acts.appendChild(view);
+        var ok = btn('Approve instead', 'sm', function () {
+          if (ok.textContent !== 'Sure?') { ok.textContent = 'Sure?'; return; }
+          api('POST', '/api/payouts', { action: 'review', id: p.id, ok: true, note: '' },
+            function (s3) {
+              if (s3 !== 200) { toast('Couldn\u2019t save that.'); return; }
+              toast('Approved. ' + p.name + ' was notified.'); admRender();
+            });
+        });
+        acts.appendChild(ok);
+        var rm = btn('Remove', 'red sm', function () {
+          if (rm.textContent !== 'Sure?') { rm.textContent = 'Sure?'; return; }
+          api('POST', '/api/payouts', { action: 'remove', id: p.id }, function (s4) {
+            if (s4 === 200) admRender();
+          });
+        });
+        acts.appendChild(rm);
+        r.appendChild(acts);
+        dl.appendChild(r);
+      });
+    }
   }
+  var APO_TAB = 'ok';
 
   // ======================================================================
   // notifications: the bell in the top bar

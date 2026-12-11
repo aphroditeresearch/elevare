@@ -1226,6 +1226,25 @@ async function t(name, fn) {
     } finally { process.env.PAYOUT_LOCK = '0'; }
   });
 
+  await t('denied payouts have their own list, with the reason; approving one moves it back', async () => {
+    const img = 'data:image/png;base64,' + Buffer.from('denied-' + Date.now()).toString('base64');
+    const sub = await member.req('POST', '/api/payouts', { action: 'submit', amount: 900,
+      firm: 'Apex', date: '2026-12-01', image: img, show: false });
+    assert.strictEqual(sub.status, 200, JSON.stringify(sub.data));
+    const id = sub.data.item.id;
+    await admin.req('POST', '/api/payouts', { action: 'review', id, ok: false, note: 'Screenshot is cropped' });
+    let q = (await admin.req('POST', '/api/payouts', { action: 'queue' })).data;
+    const den = q.denied.find(x => x.id === id);
+    assert.ok(den, 'in the Denied list'); assert.strictEqual(den.note, 'Screenshot is cropped');
+    assert.ok(den.by && den.rt);
+    assert.ok(!q.done.some(x => x.id === id), 'not mixed into Approved');
+    assert.strictEqual((await member.req('POST', '/api/payouts', { action: 'queue' })).status, 403);
+    // changed our mind
+    await admin.req('POST', '/api/payouts', { action: 'review', id, ok: true, note: '' });
+    q = (await admin.req('POST', '/api/payouts', { action: 'queue' })).data;
+    assert.ok(q.done.some(x => x.id === id) && !q.denied.some(x => x.id === id));
+    await admin.req('POST', '/api/payouts', { action: 'remove', id });
+  });
   await t('an admin can add a payout for a member whose upload failed: theirs, approved, lectures open', async () => {
     process.env.PAYOUT_LOCK = '1';
     try {
