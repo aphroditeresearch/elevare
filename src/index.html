@@ -7221,7 +7221,7 @@ button.jm-box:hover { border-color: var(--red); }
   }
   function play(take) {
     if (!current) return;
-    if (!(ME && ME.relaxed) && foreignOn()) { foreignWarn(); return; }
+    if (!(ME && (ME.relaxed || ME.isAdmin)) && foreignOn()) { foreignWarn(); return; }
     if (noGpu()) {
       if (ME && !ME.isAdmin && !gpuFlagged) {
         gpuFlagged = true; flag(VM ? 'vm' : 'no-gpu', GPU_INFO);
@@ -9937,7 +9937,8 @@ button.jm-box:hover { border-color: var(--red); }
     setTimeout(checkForeign, 700);
   }
   function checkForeign() {
-    if (ME && ME.relaxed) { foreignOn(); return; }   // logged, not blocked
+    // relaxed members: logged, not blocked; admins: extensions always allowed
+    if (ME && (ME.relaxed || ME.isAdmin)) { foreignOn(); return; }
     if (frame && foreignOn()) { pauseVideo(); unmount(); foreignWarn(); }
   }
   // a hidden helper can turn into a visible widget later
