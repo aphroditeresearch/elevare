@@ -868,6 +868,19 @@ async function t(name, fn) {
       ['# Monday\nCalm open.\n- one\n[x] two', '> Patience.']);
     assert.ok(!mocks.store.has('elevare:jp:' + uid + ':bbbbbbbbbbbb'));
   });
+  await t('lecture channels follow lecture order, not the order notes were first written', async () => {
+    const sec = (await admin.req('POST', '/api/admin', { action: 'section-save', kind: 'lecture', title: 'Order A' })).data.section.id;
+    const sec2 = (await admin.req('POST', '/api/admin', { action: 'section-save', kind: 'lecture', title: 'Order B' })).data.section.id;
+    const x1 = await readyLecture(sec, 'Order One'); const x2 = await readyLecture(sec2, 'Order Two');
+    await J(member, { action: 'post', vid: x2, x: 'second lecture first' });
+    await J(member, { action: 'post', vid: x1, x: 'then the first' });
+    const ix = (await J(member, { action: 'index' })).data;
+    const at = id => ix.chans.findIndex(c => c.vid === id);
+    assert.ok(at(x1) >= 0 && at(x1) < at(x2), JSON.stringify(ix.chans.map(c => c.name)));
+    const ex = (await J(member, { action: 'export' })).data;
+    const ex1 = ex.chans.findIndex(c => c.vid === x1), ex2 = ex.chans.findIndex(c => c.vid === x2);
+    assert.ok(ex1 >= 0 && ex1 < ex2);
+  });
   await t('one member can’t read another member’s journal', async () => {
     const other = client(); assert.strictEqual(await other.signIn('100000000000000008'), '/');
     assert.strictEqual((await J(other, { action: 'open', ch: thesis, u: MEMBER })).status, 403);

@@ -117,7 +117,24 @@ function showChan(ch, titles) {
 function present(ix, c) {
   const titles = {};
   c.items.forEach(it => { titles[it.id] = it; });
-  return { cats: ix.cats, chans: ix.chans.map(ch => showChan(ch, titles)) };
+  return { cats: ix.cats, chans: libraryOrder(ix.chans, c).map(ch => showChan(ch, titles)) };
+}
+// Video channels are made the first time a member writes on a video, so they
+// pile up in that order. Show them in the library's order instead (lecture 1,
+// 2, 3 ...); channels the member made themselves keep their places.
+function libraryOrder(chans, c) {
+  const rank = {}; let n = 0;
+  c.sections.forEach(sec => {
+    c.items.forEach(it => { if (it.sectionId === sec.id) rank[it.id] = n++; });
+  });
+  const slots = [], vids = [];
+  chans.forEach((ch, i) => {
+    if (ch.vid && rank[ch.vid] != null) { slots.push(i); vids.push(ch); }
+  });
+  vids.sort((x, y) => rank[x.vid] - rank[y.vid]);
+  const out = chans.slice();
+  slots.forEach((at, k) => { out[at] = vids[k]; });
+  return out;
 }
 // the admins' list of journals: who wrote, and when
 async function touch(s, ix) {
@@ -237,7 +254,7 @@ module.exports = async function (req, res) {
       if (!(await L.rateLimit('jexport:' + s.uid, 20, 3600))) return L.json(res, 429, { error: 'slow' });
       const ix = await loadIndex(who, !other);
       if (!ix) return L.json(res, 200, { cats: [], chans: [] });
-      const chans = ix.chans.filter(c => c.n);
+      const chans = libraryOrder(ix.chans, await L.loadContent()).filter(c => c.n);
       const lists = await mget(chans.map(c => CK(who, c.id)));
       return L.json(res, 200, { cats: ix.cats || [],
         chans: chans.map((c, i) => ({ id: c.id, name: c.name, cat: c.cat, vid: c.vid || null,
