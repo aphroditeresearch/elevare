@@ -1388,6 +1388,13 @@ async function t(name, fn) {
     await admin.req('POST', '/api/admin', { action: 'watch-del', uid: ids[4000] });
     assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'watch-find', uid: ids[4000] })).data.entry, null);
   });
+  await t('admins are never held at the door, even on the watchlist', async () => {
+    const ac = client();
+    await admin.req('POST', '/api/admin', { action: 'watch-add', ids: ADMIN + ' x', note: 'test' });
+    assert.strictEqual(await ac.signIn(ADMIN), '/');
+    await ac.req('POST', '/api/admin', { action: 'watch-del', uid: ADMIN });
+    assert.strictEqual(await admin.signIn(ADMIN), '/');      // one session per account
+  });
   await t('watchlisting someone already in: held right away, signed out', async () => {
     const r = await admin.req('POST', '/api/admin', { action: 'watch-add', ids: MEMBER, note: 'test' });
     assert.strictEqual(r.data.members[0].uid, MEMBER);

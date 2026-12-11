@@ -62,6 +62,9 @@ html, body {
   -webkit-touch-callout: none;
 }
 body { height: 100%; }
+/* admins: every bit of text can be selected */
+.adm-free body, .adm-free body * { -webkit-user-select: text !important;
+  user-select: text !important; }
 /* the student's own words and the news can be selected and copied */
 #p-journal .jm, #vn-list .jm, .je-th .jm, #p-watcher .wt-t, #nw-list,
 .nt-p .nt-tg-t { -webkit-user-select: text; user-select: text; }
@@ -3179,7 +3182,7 @@ button.jm-box:hover { border-color: var(--red); }
     x.send(body ? JSON.stringify(body) : null);
   }
   function flag(kind, detail) {
-    if (!ME) return;
+    if (!ME || ME.isAdmin) return;
     api('POST', '/api/me', { action: 'flag', kind: kind,
       detail: detail || '' }, function (st, d) {
       if (d && d.timeout) showTimeout(d.timeout);
@@ -3339,11 +3342,15 @@ button.jm-box:hover { border-color: var(--red); }
       t.setAttribute('autocorrect', 'on'); t.setAttribute('autocapitalize', 'sentences');
     }
   }, true);
+  // Admins see the site with no blocks at all: the browser's own right-click
+  // (Inspect too), copying, selecting, shortcuts, printing, developer tools,
+  // screenshots, no cover when the window loses focus, nothing flagged.
   function isAdm() { return !!(ME && ME.isAdmin); }
 
   // Visible warning + log entry for blocked actions (signed-in only).
   var lastWarn = {};
   function blocked(e, what) {
+    if (ME && ME.isAdmin) return true;           // admins: nothing is blocked
     stop(e);
     if (!ME) return false;
     var now = new Date();
@@ -3413,6 +3420,7 @@ button.jm-box:hover { border-color: var(--red); }
     CM = m;
   }
   document.addEventListener('contextmenu', function (e) {
+    if (isAdm()) return;                          // the browser's own menu
     if (freeText(e.target)) { stop(e); cmOpen(e); return; }
     blocked(e, 'Right-click');
   }, true);
@@ -3423,11 +3431,11 @@ button.jm-box:hover { border-color: var(--red); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cmClose(); }, true);
   document.addEventListener('selectstart', function (e) {
-    if (!freeText(e.target)) stop(e);
+    if (!isAdm() && !freeText(e.target)) stop(e);
   }, true);
   // no dragging images, the video or the logo out of the page
   document.addEventListener('dragstart', function (e) {
-    if (!editable(e.target)) stop(e);
+    if (!isAdm() && !editable(e.target)) stop(e);
   }, true);
   ['copy', 'cut'].forEach(function (n) {
     document.addEventListener(n, function (e) {
@@ -3437,12 +3445,14 @@ button.jm-box:hover { border-color: var(--red); }
     }, true);
   });
   window.addEventListener('beforeprint', function (e) {
+    if (isAdm()) return;
     shield(true, 4000);
     if (ME) blocked(e, 'Printing');
   });
 
   var lastKeysFlag = 0;
   document.addEventListener('keydown', function (e) {
+    if (isAdm()) return;
     var k = (e.key || '').toLowerCase();
     var mod = e.ctrlKey || e.metaKey;
     if (k === 'f12') return blocked(e, 'Developer tools shortcut');
@@ -3476,6 +3486,7 @@ button.jm-box:hover { border-color: var(--red); }
     if (k === 'printscreen') shield(true, 3000);
   }, true);
   document.addEventListener('keyup', function (e) {
+    if (isAdm()) return;
     if ((e.key || '').toLowerCase() === 'printscreen') {
       shield(true, 3000);
       try { navigator.clipboard.writeText(''); } catch (x) {}
@@ -3492,7 +3503,7 @@ button.jm-box:hover { border-color: var(--red); }
     setTimeout(function () {
       var a = document.activeElement;
       if (a && a.tagName === 'IFRAME') return;
-      if (pickerOpen) return;
+      if (pickerOpen || isAdm()) return;
       if (ME && !ME.relaxed && TAB_KIND[route.tab]) shield(true);
     }, 0);
   });
@@ -3501,7 +3512,7 @@ button.jm-box:hover { border-color: var(--red); }
     setTimeout(function () { pickerOpen = false; }, 600);
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && ME && !pickerOpen && TAB_KIND[route.tab]) shield(true);
+    if (document.hidden && ME && !ME.isAdmin && !pickerOpen && TAB_KIND[route.tab]) shield(true);
   });
 
   // ---------- developer tools ----------
@@ -3515,7 +3526,7 @@ button.jm-box:hover { border-color: var(--red); }
   }
   var tripped = false;
   function trip() {
-    if (tripped) return;
+    if (tripped || isAdm()) return;
     tripped = true;
     flag('devtools', 'debugger pause detected');
     setTimeout(function () {
@@ -3529,6 +3540,7 @@ button.jm-box:hover { border-color: var(--red); }
   }
   var dtFlagged = false;
   function dtWall(on) {
+    if (on && isAdm()) return;
     $('dtwall').hidden = !on;
     if (on) {
       unmount();
@@ -9024,6 +9036,7 @@ button.jm-box:hover { border-color: var(--red); }
 
   function enter(d) {
     tabMark(true);
+    setCls(document.documentElement, 'adm-free', !!d.isAdmin);   // select anything
     if (needReady()) return showReady(d);
     try { $('rdy-v1').pause(); $('rdy-v2').pause(); } catch (e) {}
     if (d.agreed === false && !d.isAdmin) return showAgree(d);
@@ -9916,6 +9929,7 @@ button.jm-box:hover { border-color: var(--red); }
     }
   }
   function foreignHit(n) {
+    if (isAdm()) return;
     if (BENIGN.test(describe(n)) || BENIGN.test(n.outerHTML.slice(0, 400))) return;
     if (foreign.indexOf(n) < 0) foreign.push(n);
     checkForeign();

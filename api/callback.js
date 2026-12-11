@@ -55,7 +55,8 @@ module.exports = async function (req, res) {
       await L.trackSeen(who.uid, req);
       return L.redirect(res, '/?e=review');
     }
-    {
+    const du = await L.discordUser(tok);
+    if (!L.adminOk(who.uid, m.member.roles, !!(du && du.mfa_enabled))) {
       const why = await L.screenSignIn(who.uid, req, L.createdAt(who.uid));
       await L.trackSeen(who.uid, req);
       if (why.length) {
@@ -68,7 +69,6 @@ module.exports = async function (req, res) {
         return L.redirect(res, '/?e=review');
       }
     }
-    const du = await L.discordUser(tok);
     const bits = L.profileBits(m.member, du);
     const email = du && du.email ? String(du.email).slice(0, 120) : null;
     const created = L.createdAt(who.uid);
