@@ -111,7 +111,8 @@ module.exports = async function (req, res) {
       const dk0 = L.K('done:' + s.uid);
       const done0 = (await L.kv('SMEMBERS', dk0)) || [];
       const free = s.admin || await L.isUnlocked(s.uid);
-      if (!free && !L.lectureOpen(c0, it0.id, done0)) return L.json(res, 403, { error: 'locked' });
+      const lu0 = free ? [] : await L.lectureUnlocks(s.uid);
+      if (!free && !L.lectureOpen(c0, it0.id, done0, lu0)) return L.json(res, 403, { error: 'locked' });
       const started = Number(await L.kv('GET', L.K('start:' + s.uid + ':' + it0.id)));
       if (!started) return L.json(res, 409, { error: 'not_started' });
       await L.recordWatched(s.uid, it0, b.w);
@@ -174,7 +175,8 @@ module.exports = async function (req, res) {
       await L.alert('tier-probe', s, 'tried to play a ' + it.tier + ' lesson', req);
       return L.json(res, 403, { error: 'tier', tier: it.tier });
     }
-    if (it.kind === 'lecture' && !s.admin && !(await L.isUnlocked(s.uid))) {
+    if (it.kind === 'lecture' && !s.admin && !(await L.isUnlocked(s.uid)) &&
+        (await L.lectureUnlocks(s.uid)).indexOf(it.id) < 0) {
       if (!(await L.payoutOpen(s.uid))) return L.json(res, 403, { error: 'payout_lock' });
       const done = (await L.kv('SMEMBERS', L.K('done:' + s.uid))) || [];
       if (!L.lectureOpen(c, it.id, done)) {

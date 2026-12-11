@@ -367,6 +367,21 @@ module.exports = async function (req, res) {
       await L.sessLog(a + ':' + uid, s, req);
       return L.json(res, 200, { ok: true });
     }
+    if (a === 'lu-get' || a === 'lu-set') {
+      const uid = str(b.uid, 32);
+      if (!/^\d{5,25}$/.test(uid)) return L.json(res, 400, { error: 'uid' });
+      const key = L.K('lu:' + uid);
+      if (a === 'lu-set') {
+        const id = str(b.id, 40);
+        const c = await L.loadContent();
+        if (!c.items.some(x => x.id === id && x.kind === 'lecture')) {
+          return L.json(res, 404, { error: 'not_found' });
+        }
+        await L.kv(b.on ? 'SADD' : 'SREM', key, id);
+        await L.sessLog((b.on ? 'lecture-unlock:' : 'lecture-relock:') + uid + ':' + id, s, req);
+      }
+      return L.json(res, 200, { ids: (await L.kv('SMEMBERS', key)) || [] });
+    }
     if (a === 'unlock' || a === 'relock') {
       const uid = str(b.uid, 32);
       if (!/^\d{5,25}$/.test(uid)) return L.json(res, 400, { error: 'uid' });

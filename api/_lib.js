@@ -839,11 +839,12 @@ async function healCompletions(uid, c) {
   return added;
 }
 
-function lectureOpen(c, id, done) {
+function lectureOpen(c, id, done, lu) {
   const list = lectureOrder(c);
   const i = list.findIndex(x => x.id === id);
   if (i < 0) return false;
   if (done.indexOf(id) >= 0) return true;
+  if (lu && lu.indexOf(id) >= 0) return true;   // unlocked for them by an admin
   for (let j = 0; j < i; j++) if (done.indexOf(list[j].id) < 0) return false;
   return true;
 }
@@ -1002,12 +1003,15 @@ async function agreement(uid) {
 
 // Members the owner has unlocked everything for (skip lecture order).
 async function isUnlocked(uid) { return (await kv('SISMEMBER', K('unlocked'), uid)) === 1; }
+// Single lectures an admin opened for one member (skip order and payout lock
+// for just those; every other lecture keeps the normal rules).
+async function lectureUnlocks(uid) { return (await kv('SMEMBERS', K('lu:' + uid))) || []; }
 
 module.exports = {
   posterOf, memberCode, signinCode, isUnlocked, rulesOf, agreement, hist, createdAt, hostOk, adminOk,
   netInfo, noteNet, toVtt, captionList, captionUpload, captionDelete,
   recordWatched, watchedEnough, watchedReach, healCompletions, vpnTrusted,
-  lectureOrder, lectureOpen,
+  lectureOrder, lectureOpen, lectureUnlocks,
   env, list, SITE_NAME, ACCENT, BRAND, DISCORD_API, configured, rid, sign, safeEq, ip, query,
   cookies, setCookie, json, redirect, readBody, sameOrigin, isChrome, guard,
   kv, K, rateLimit, loadContent, saveContent, isBlocked, payoutOpen,

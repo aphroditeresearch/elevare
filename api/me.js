@@ -102,6 +102,7 @@ module.exports = async function (req, res) {
       seen: seen,
       done: done,
       unlocked: unlocked,
+      lu: s.admin || unlocked ? [] : await L.lectureUnlocks(s.uid),
       payoutLock: !s.admin && !unlocked && !(await L.payoutOpen(s.uid)),
       agreed: agreed,
       relaxed: !s.admin && !!(await L.kv('SISMEMBER', L.K('relaxed'), s.uid)),

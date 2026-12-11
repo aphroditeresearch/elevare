@@ -303,6 +303,38 @@ async function t(name, fn) {
     assert.strictEqual((await member.req('GET', '/api/me')).data.unlocked, true);
     await admin.req('POST', '/api/admin', { action: 'relock', uid: MEMBER });
   });
+  await t('owner can unlock a single lecture for one member; the rest keep the order', async () => {
+    const sec = (await admin.req('POST', '/api/admin', { action: 'section-save', kind: 'lecture', title: 'One Unlock' })).data.section.id;
+    await readyLecture(sec, 'S1'); const s2 = await readyLecture(sec, 'S2'); const s3 = await readyLecture(sec, 'S3');
+    assert.strictEqual((await member.req('POST', '/api/play', { id: s2, device: 'deviceBBBB' })).status, 403);
+    let r = await admin.req('POST', '/api/admin', { action: 'lu-set', uid: MEMBER, id: s2, on: true });
+    assert.deepStrictEqual(r.data.ids, [s2]);
+    assert.strictEqual((await member.req('POST', '/api/play', { id: s2, device: 'deviceBBBB' })).status, 200);
+    assert.strictEqual((await member.req('POST', '/api/play', { id: s3, device: 'deviceBBBB' })).status, 403);
+    assert.deepStrictEqual((await member.req('GET', '/api/me')).data.lu, [s2]);
+    // members can't do it themselves; bad ids are refused
+    assert.strictEqual((await member.req('POST', '/api/admin', { action: 'lu-set', uid: MEMBER, id: s3, on: true })).status, 403);
+    assert.strictEqual((await admin.req('POST', '/api/admin', { action: 'lu-set', uid: MEMBER, id: 'nope', on: true })).status, 404);
+    r = await admin.req('POST', '/api/admin', { action: 'lu-set', uid: MEMBER, id: s2, on: false });
+    assert.deepStrictEqual(r.data.ids, []);
+    assert.strictEqual((await member.req('POST', '/api/play', { id: s2, device: 'deviceBBBB' })).status, 403);
+  });
+  await t('a single unlocked lecture also skips the payout lock', async () => {
+    const sec = (await admin.req('POST', '/api/admin', { action: 'section-save', kind: 'lecture', title: 'One Payout' })).data.section.id;
+    const p1 = await readyLecture(sec, 'P1');
+    process.env.PAYOUT_LOCK = '1';
+    try {
+      const pre = await member.req('POST', '/api/play', { id: p1, device: 'deviceBBBB' });
+      const lockedBefore = pre.status === 403;
+      await admin.req('POST', '/api/admin', { action: 'lu-set', uid: MEMBER, id: p1, on: true });
+      assert.strictEqual((await member.req('POST', '/api/play', { id: p1, device: 'deviceBBBB' })).status, 200);
+      assert.ok(lockedBefore, 'payout lock was not on for this member: ' + JSON.stringify(pre.data));
+    } finally {
+      process.env.PAYOUT_LOCK = '0';
+      await admin.req('POST', '/api/admin', { action: 'lu-set', uid: MEMBER, id: p1, on: false });
+      mocks.store.delete('elevare:rl:play:' + MEMBER);   // keep later tests' play budget
+    }
+  });
   await t('admins are never locked', async () => {
     const sec = (await admin.req('POST', '/api/admin', { action: 'section-save', kind: 'lecture', title: 'Admin Lock' })).data.section.id;
     await readyLecture(sec, 'A1'); const a2 = await readyLecture(sec, 'A2');
@@ -1185,6 +1217,7 @@ async function t(name, fn) {
     process.env.PAYOUT_LOCK = '1';
     try {
       for (const k of Array.from(mocks.store.keys())) if (/:rl:play:/.test(k)) mocks.store.delete(k);
+      mocks.store.delete('elevare:dev:' + MEMBER);   // no stream left open by earlier tests
       const q = await admin.req('POST', '/api/payouts', { action: 'queue' });
       for (const p of q.data.pending.concat(q.data.done).filter(x => x.uid === MEMBER)) {
         await admin.req('POST', '/api/payouts', { action: 'remove', id: p.id });

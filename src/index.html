@@ -3635,6 +3635,8 @@ button.jm-box:hover { border-color: var(--red); }
   // null when playable; otherwise why not (tier, or an earlier lecture).
   function lockInfo(it) {
     if (!tierOk(it)) return { why: 'tier' };
+    // a lecture an admin opened just for this member
+    if (it.kind === 'lecture' && (ME.lu || []).indexOf(it.id) >= 0) return null;
     // every lecture waits for a payout approved on the site
     if (it.kind === 'lecture' && ME.payoutLock && !ME.isAdmin && !ME.unlocked) {
       return { why: 'payout' };
@@ -7866,6 +7868,40 @@ button.jm-box:hover { border-color: var(--red); }
     });
   }
 
+  // open single lectures for one member (the rest keep the normal order)
+  function lectureUnlocksModal(uid, name) {
+    var s = modalShell('Lectures: ' + (name || uid));
+    s.card.appendChild(el('p', 'note', 'Unlock a lecture to open it for them' +
+      ' now, even before the ones ahead of it are done or a payout is' +
+      ' approved. Every other lecture keeps the normal order.'));
+    var list = el('div', 'caps');
+    s.card.appendChild(list);
+    var lecs = ordered('lecture');
+    function draw(ids) {
+      clear(list);
+      lecs.forEach(function (it, i) {
+        var on = ids.indexOf(it.id) >= 0;
+        var row = el('div', 'frow');
+        row.appendChild(el('span', null, pad2(i + 1) + '  ' + it.title +
+          (on ? '  \u00b7  unlocked' : '')));
+        row.appendChild(btn(on ? 'Re-lock' : 'Unlock', on ? 'line sm' : 'sm',
+          function () {
+            admCall({ action: 'lu-set', uid: uid, id: it.id, on: !on },
+              function (d) {
+                draw(d.ids || []);
+                toast(on ? '\u201c' + it.title + '\u201d locked again for them.' :
+                  '\u201c' + it.title + '\u201d unlocked for them.');
+              });
+          }));
+        list.appendChild(row);
+      });
+    }
+    admCall({ action: 'lu-get', uid: uid }, function (d) { draw(d.ids || []); });
+    var acts = el('div', 'acts');
+    acts.appendChild(btn('Done', '', s.close));
+    s.card.appendChild(acts);
+  }
+
   function modalShell(title) {
     var m = el('div', 'modal');
     var c = el('div', 'card');
@@ -8619,6 +8655,12 @@ button.jm-box:hover { border-color: var(--red); }
       }
       if (id !== ME.user.id) {
         var un = (ADM.data.unlocked || []).indexOf(id) >= 0;
+        if (!un) {
+          act.appendChild(btn('Lectures', 'line sm', function () {
+            lectureUnlocksModal(id, u.name);
+          }));
+          act.appendChild(document.createTextNode(' '));
+        }
         act.appendChild(btn(un ? 'Re-lock' : 'Unlock all', 'line sm',
           function () {
             admCall({ action: un ? 'relock' : 'unlock', uid: id }, function () {
