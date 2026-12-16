@@ -1037,6 +1037,27 @@ async function t(name, fn) {
     const img = await other.req('POST', '/api/payouts', { action: 'img', id: poId });
     assert.strictEqual(img.data.image, PNG);
   });
+  await t('the sign-in page gets public wins: amount and firm only, cached, updated on review', async () => {
+    const anon = client();
+    let w = await anon.req('GET', '/api/payouts');
+    assert.strictEqual(w.status, 200);
+    assert.ok(w.data.items.some(x => x.a === 2500.5));
+    assert.ok(w.data.total >= 2500.5 && w.data.count >= 1);
+    // nothing that identifies a member
+    const flat = JSON.stringify(w.data);
+    assert.ok(!flat.includes(MEMBER) && !/name|avatar|uid|img|image/.test(flat), flat);
+    w.data.items.forEach(x => assert.deepStrictEqual(Object.keys(x).sort(), ['a', 'f']));
+    // a member who hides from the leaderboard drops off the strip (total still counts)
+    await member.req('POST', '/api/payouts', { action: 'show', id: poId, show: false });
+    w = await anon.req('GET', '/api/payouts');
+    assert.ok(!w.data.items.some(x => x.a === 2500.5));
+    assert.ok(w.data.total >= 2500.5);
+    await member.req('POST', '/api/payouts', { action: 'show', id: poId, show: true });
+    w = await anon.req('GET', '/api/payouts');
+    assert.ok(w.data.items.some(x => x.a === 2500.5));
+    // other methods without a session are still refused
+    assert.strictEqual((await anon.req('POST', '/api/payouts', { action: 'board' })).status, 401);
+  });
   await t('several proofs, each with an amount, add up to one payout', async () => {
     const shot = k => 'data:image/png;base64,' + Buffer.from('multi-proof-' + k).toString('base64');
     const ids = [];

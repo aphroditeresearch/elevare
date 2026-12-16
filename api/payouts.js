@@ -30,7 +30,10 @@ async function all() {
   return out;
 }
 async function one(id) { return parse(await L.kv('HGET', HK(), String(id || ''))); }
-async function put(p) { await L.kv('HSET', HK(), p.id, JSON.stringify(p)); }
+async function put(p) {
+  await L.kv('HSET', HK(), p.id, JSON.stringify(p));
+  await L.kv('DEL', L.K('wins:pub'));   // the sign-in strip picks it up now
+}
 
 function mine(p) {
   return { id: p.id, amount: p.amount, firm: p.firm, date: p.date, show: !!p.show,
@@ -70,7 +73,36 @@ function board(list) {
   };
 }
 
+// Public student wins for the sign-in page strip: amount and firm only, from
+// approved payouts the member chose to show on the leaderboard. No names, no
+// images. Cached for a few minutes so visitors don't each read every payout.
+const WINS_TTL = 300;
+async function publicWins() {
+  const hit = parse(await L.kv('GET', L.K('wins:pub')));
+  if (hit) return hit;
+  const ok = (await all()).filter(p => p.status === 'approved');
+  const items = ok.filter(p => p.show)
+    .sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.t || 0) - (x.t || 0))
+    .slice(0, 40).map(p => ({ a: p.amount, f: p.firm }));
+  const out = { total: Math.round(ok.reduce((n, p) => n + p.amount, 0)), count: ok.length,
+    items };
+  await L.kv('SET', L.K('wins:pub'), JSON.stringify(out), 'EX', WINS_TTL);
+  return out;
+}
+
 module.exports = async function (req, res) {
+  if (req.method === 'GET') {
+    if (!L.guard(req, res, ['GET'])) return;
+    try {
+      if (!(await L.rateLimit('wins:' + L.ip(req), 60, 600))) {
+        return L.json(res, 429, { error: 'slow' });
+      }
+      return L.json(res, 200, await publicWins());
+    } catch (e) {
+      console.error('wins', e);
+      return L.json(res, 500, { error: 'server' });
+    }
+  }
   if (!L.guard(req, res, ['POST'])) return;
   try {
     const s = await L.requireMember(req, res);
@@ -181,7 +213,8 @@ module.exports = async function (req, res) {
     if (a === 'withdraw') {
       const p = await one(b.id);
       if (!p || p.uid !== s.uid || p.status !== 'pending') return L.json(res, 404, { error: 'not_found' });
-      await L.kv('HDEL', HK(), p.id); await dropImages(p);
+      await L.kv('HDEL', HK(), p.id); await L.kv('DEL', L.K('wins:pub'));
+      await dropImages(p);
       await L.kv('SREM', UK(s.uid), p.id);
       return L.json(res, 200, { ok: true });
     }
@@ -251,7 +284,8 @@ module.exports = async function (req, res) {
     if (a === 'remove') {
       const p = await one(b.id);
       if (!p) return L.json(res, 404, { error: 'not_found' });
-      await L.kv('HDEL', HK(), p.id); await dropImages(p);
+      await L.kv('HDEL', HK(), p.id); await L.kv('DEL', L.K('wins:pub'));
+      await dropImages(p);
       await L.kv('SREM', UK(p.uid), p.id);
       await L.kv('SREM', L.K('po:ok'), p.uid);
       await L.payoutOpen(p.uid);

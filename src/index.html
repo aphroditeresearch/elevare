@@ -1148,6 +1148,51 @@ body:before {
 .vl .err { margin-top: 16px; color: #ff6b8b; font-weight: 600; }
 .vl-fine { margin: 22px 0 0; font-size: 10px; letter-spacing: .32em;
   text-transform: uppercase; color: var(--dim); }
+/* ---- student payouts: a slow strip along the bottom of the sign-in page ---- */
+.wtick { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; height: 66px;
+  display: flex; align-items: center; color: var(--ink); user-select: none;
+  border-top: 1px solid rgba(116,197,255,.1);
+  background: linear-gradient(180deg, rgba(2,5,9,0), rgba(2,5,9,.78) 55%);
+  opacity: 0; pointer-events: none; transition: opacity 1.4s ease; }
+.vl-live .wtick { opacity: 1; pointer-events: auto; transition-delay: 7.6s; }
+.vl-quick.vl-live .wtick { transition-delay: 3.9s; }
+.vl-calm .wtick { opacity: 1; pointer-events: auto; transition: none; }
+#v-login:has(.wtick:not([hidden])) .vl-by { bottom: 86px; }
+.wtick-k { flex: none; display: flex; align-items: center; gap: 11px;
+  padding: 0 24px 0 30px; font: 600 10px var(--sans); letter-spacing: .32em;
+  text-transform: uppercase; color: #a9c7dc; }
+.wtick-k i { width: 6px; height: 6px; border-radius: 50%; background: var(--red2);
+  box-shadow: 0 0 0 0 rgba(116,197,255,.5); animation: wpulse 2.2s ease-out infinite; }
+@keyframes wpulse { 70%, 100% { box-shadow: 0 0 0 7px rgba(116,197,255,0); } }
+.wtick-run { flex: 1; min-width: 0; height: 100%; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.wtick-track { display: inline-flex; align-items: center; height: 100%;
+  white-space: nowrap; animation: wrun var(--wdur, 60s) linear infinite; }
+.wtick:hover .wtick-track { animation-play-state: paused; }
+@keyframes wrun { to { transform: translateX(-50%); } }
+.wt-i { display: inline-flex; align-items: baseline; gap: 10px; padding: 0 30px; }
+.wt-i + .wt-i:before { content: ""; align-self: center; width: 4px; height: 4px;
+  margin: 0 30px 0 -30px; transform: rotate(45deg); background: rgba(116,197,255,.45); }
+.wt-i b { font: 400 22px/1 var(--display); letter-spacing: .03em; color: #f2f8fd;
+  text-shadow: 0 0 18px rgba(44,158,240,.35); }
+.wt-i span { font: 600 9px var(--sans); letter-spacing: .26em; text-transform: uppercase;
+  color: var(--muted); }
+.wtick-sum { flex: none; display: flex; align-items: baseline; gap: 10px;
+  padding: 0 30px 0 24px; border-left: 1px solid rgba(116,197,255,.1); height: 100%;
+  align-items: center; }
+.wtick-sum b { font: 400 22px/1 var(--display); letter-spacing: .03em; color: var(--red2); }
+.wtick-sum span { font: 600 9px var(--sans); letter-spacing: .26em;
+  text-transform: uppercase; color: var(--muted); }
+@media (max-width: 760px) {
+  .wtick { height: 56px; }
+  .wtick-k { font-size: 0; gap: 0; padding: 0 12px 0 16px; }
+  .wtick-sum { padding: 0 16px; } .wtick-sum span { display: none; }
+  .wt-i { padding: 0 20px; } .wt-i b, .wtick-sum b { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wtick-track { animation: none; } .wtick-k i { animation: none; }
+}
 
 /* ---- buttons: slanted blade cuts, hard ink shadow ---- */
 .btn, .btn.lit, .sb, .ghost {
@@ -2625,6 +2670,12 @@ button.jm-box:hover { border-color: var(--red); }
     <div id="err" class="err" role="alert"></div>
     <p class="vl-fine">Protected. Every visit is logged.</p>
   </div>
+  <div class="wtick" id="wtick" hidden>
+    <span class="wtick-k"><i></i>Student payouts</span>
+    <span class="wtick-run" aria-hidden="true">
+      <span class="wtick-track" id="wtick-track"></span></span>
+    <span class="wtick-sum" id="wtick-sum"></span>
+  </div>
 </section>
 
 <!-- Community rules (agree before entering) -->
@@ -3135,6 +3186,52 @@ button.jm-box:hover { border-color: var(--red); }
   function show(id) {
     var v = document.querySelectorAll('.view');
     for (var i = 0; i < v.length; i++) setCls(v[i], 'on', v[i].id === id);
+    if (id === 'v-login') loadWins();
+  }
+  // ---------- student payouts strip on the sign-in page ----------
+  // Amount and firm only (no names or proof images), from approved payouts
+  // the member chose to show on the leaderboard.
+  var WINS_ASKED = false;
+  function loadWins() {
+    if (WINS_ASKED) return;
+    WINS_ASKED = true;
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/payouts', true);
+    x.onload = function () {
+      var d = null;
+      try { d = JSON.parse(x.responseText); } catch (e) { d = null; }
+      if (x.status === 200 && d) drawWins(d);
+    };
+    x.send(null);
+  }
+  function drawWins(d) {
+    var items = (d.items || []).filter(function (w) {
+      return w && Number(w.a) > 0;
+    });
+    var box = $('wtick');
+    if (!box || items.length < 3) return;          // too few to loop nicely
+    var tr = $('wtick-track'); clear(tr);
+    // repeat until one copy is wider than any screen, then two copies loop
+    var run = [];
+    while (run.length < 16) run = run.concat(items);
+    for (var r = 0; r < 2; r++) {
+      run.forEach(function (w) {
+        var i = el('span', 'wt-i');
+        i.appendChild(el('b', null, '$' + Math.round(Number(w.a))
+          .toLocaleString('en-US')));
+        i.appendChild(el('span', null, String(w.f || '').slice(0, 40)));
+        tr.appendChild(i);
+      });
+    }
+    tr.style.setProperty('--wdur', Math.max(40, run.length * 4.5) + 's');
+    var sum = $('wtick-sum'); clear(sum);
+    if (d.total > 0) {
+      sum.appendChild(el('b', null, '$' + Math.round(d.total).toLocaleString('en-US')));
+      sum.appendChild(el('span', null, 'paid out'));
+    } else sum.hidden = true;
+    box.setAttribute('aria-label', 'Student payouts: ' + d.count + ' approved, $' +
+      Math.round(d.total).toLocaleString('en-US') + ' paid out');
+    box.hidden = false;
   }
   // ---------- always the newest version ----------
   // The build stamps this page; every server reply says which page is live.
