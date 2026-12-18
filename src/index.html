@@ -33,6 +33,14 @@
   font-family: "Anton"; font-style: normal; font-weight: 400;
   font-display: swap; src: url(/fonts/anton.woff2) format("woff2");
 }
+@font-face {
+  font-family: "Courier Prime"; font-style: normal; font-weight: 700;
+  font-display: swap; src: url(/fonts/courier-prime-700.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Archivo Black"; font-style: normal; font-weight: 400;
+  font-display: swap; src: url(/fonts/archivo-black.woff2) format("woff2");
+}
 :root {
   --bg: #07090e;
   --panel: #0d1018;
@@ -2019,6 +2027,125 @@ button.jm-box:hover { border-color: var(--red); }
 .lb-close { position: absolute; top: 12px; right: 14px; background: none; border: 0;
   cursor: pointer; color: var(--muted); font: 28px/1 var(--sans); }
 .lb-mhead { display: flex; align-items: center; gap: 18px; margin-bottom: 24px; }
+/* ===================== payouts Wrapped (a story, one year) ===================== */
+.wr-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.wr-btn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px 7px 11px;
+  border: 1px solid rgba(46,214,112,.4); border-radius: 999px; cursor: pointer;
+  background: rgba(46,214,112,.08); color: #e9f8ee;
+  font: 700 12px "Courier Prime", "Courier New", monospace; letter-spacing: .02em; }
+.wr-btn:before { content: ""; width: 7px; height: 7px; background: #2ed670;
+  transform: rotate(45deg); }
+.wr-btn:hover { background: rgba(46,214,112,.16); border-color: #2ed670; }
+.wr { position: fixed; inset: 0; z-index: 820; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px; background: rgba(0,0,0,.94);
+  -webkit-user-select: none; user-select: none; }
+.wr-card { position: relative; overflow: hidden; border-radius: 6px; cursor: pointer;
+  background-color: #151515; color: #f1ece3; box-shadow: 0 30px 90px rgba(0,0,0,.7);
+  font-family: "Courier Prime", "Courier New", monospace; font-weight: 700;
+  background-image: radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.035), rgba(0,0,0,0) 60%),
+url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><f\
+ilter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='st\
+itch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect widt\
+h='100%' height='100%' filter='url(%23n)'/></svg>"); }
+.wr-n { position: absolute; z-index: 6; top: 3.1em; right: 1.3em; padding: .35em .75em;
+  border-radius: 999px; background: rgba(30,30,30,.85); color: #f1ece3;
+  font: 500 1.05em var(--sans); letter-spacing: .02em; }
+.wr-s { position: absolute; inset: 0; padding: 0 8.3%; }
+.wr-k { position: absolute; left: 8.3%; top: 9.2%; color: #9a958c; font-size: 1.12em; }
+.wr-h { position: absolute; left: 8.3%; right: 6%; top: 11.4%; margin: 0;
+  font: 400 4.25em/0.98 "Anton", Impact, sans-serif; color: #f1ece3; letter-spacing: .005em;
+  text-transform: uppercase; white-space: nowrap; text-shadow: 0 .04em 0 rgba(0,0,0,.4); }
+.wr-amt { position: absolute; left: 8.3%; top: 20.6%; margin: 0;
+  font: 400 3.55em/1 "Archivo Black", "Arial Black", sans-serif; color: #2ed670;
+  letter-spacing: -.01em; white-space: nowrap; }
+.wr-st { position: absolute; left: 8.3%; top: 29.6%; font-size: 1.12em; color: #f1ece3; }
+.wr-grid { position: absolute; left: 6%; right: 6%; top: 35.4%; height: 35.8%;
+  display: flex; flex-wrap: wrap; justify-content: center; align-content: center;
+  gap: var(--wg, .6em); }
+.wr-c { position: relative; margin: 0; padding: 0; border: 0; background: none;
+  min-width: 0; min-height: 0; max-width: none; max-height: none;
+  box-sizing: border-box; flex: none; width: var(--ww); height: var(--wh);
+  cursor: zoom-in; opacity: 0; transform: translateY(-1.4em) rotate(var(--wrot, 0deg)) scale(1.06);
+  transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
+.wr-c.in { opacity: 1; transform: none; }
+.wr-c img { display: block; width: 100%; height: 100%; object-fit: contain; background: #e9e6df;
+  border: .12em solid #f3f1ec; box-shadow: .1em .25em .6em rgba(0,0,0,.5);
+  box-sizing: border-box; }
+.wr-c img:not([src]) { background: linear-gradient(110deg, #2a2a2a 30%, #353535 50%, #2a2a2a 70%);
+  background-size: 300% 100%; animation: wrsh 1.4s linear infinite; }
+@keyframes wrsh { to { background-position: -150% 0; } }
+.wr-more { position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,.62); color: #f1ece3; font-size: 1.25em; }
+.wr-tag { position: absolute; z-index: 2; left: -.25em; top: .35em; padding: .18em .55em;
+  background: #2ed670; color: #0c0c0c; font-size: .82em; white-space: nowrap;
+  transform: rotate(-3deg); box-shadow: 0 .15em .4em rgba(0,0,0,.35); }
+.wr-of { position: absolute; left: 8.3%; right: 8.3%; top: 72.2%; font-size: 1.12em;
+  color: #b9b4aa; }
+.wr-bar { position: absolute; left: 8.3%; right: 8.3%; top: 75.8%; height: .32em;
+  background: #3a3a3a; }
+.wr-bar i { display: block; height: 100%; width: 0; background: #2ed670;
+  transition: width 1.1s cubic-bezier(.2,.8,.2,1) .35s; }
+.wr-ft { position: absolute; left: 8.3%; right: 8.3%; top: 79.6%; display: flex;
+  justify-content: space-between; font-size: 1.32em; color: #f1ece3; }
+.wr-ft b { color: #2ed670; font-weight: 700; }
+/* black label boxes and the cut-out number */
+.wr-box { display: inline-block; padding: .2em .55em; background: #111; color: #f1ece3;
+  font-size: 1.5em; white-space: nowrap; }
+.wr-box.g { color: #2ed670; }
+.wr-mid { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: .55em; z-index: 3; }
+.wr-ran { display: flex; align-items: center; justify-content: center; margin: .3em 0 .5em; }
+.wr-t { display: flex; align-items: center; justify-content: center; height: var(--th);
+  width: var(--tw); margin: 0 .02em;
+  font: 400 var(--tf)/1 "Archivo Black", "Arial Black", sans-serif;
+  box-shadow: .1em .18em .5em rgba(0,0,0,.45); transform: translateY(var(--ty)) rotate(var(--tr));
+  animation: wrpop .5s cubic-bezier(.2,1.4,.4,1) both; }
+.wr-t.g { background: #2ed670; color: #0c0c0c; }
+.wr-t.c { background: #efe9df; color: #0c0c0c; }
+.wr-t.k { background: #0d0d0d; color: #f4efe6; outline: .07em solid #f4efe6;
+  outline-offset: -.13em; }
+.wr-t.r { background: #7a1313; color: #f4efe6; width: calc(var(--tw) * .55); }
+@keyframes wrpop { from { opacity: 0; transform: translateY(-.6em) rotate(0deg) scale(1.25); } }
+.wr-bg { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: flex-start;
+  justify-content: center; gap: .5em; padding: 3% 2%; opacity: .3; filter: saturate(.7);
+  z-index: 1; }
+.wr-bg img { height: 7.6%; width: auto; border: .1em solid #ddd; }
+.wr-bg:after { content: ""; position: absolute; inset: 0; background: rgba(10,10,10,.35); }
+.wr-s .wr-ft { z-index: 4; }
+/* the year, month by month */
+.wr-mo { position: absolute; left: 8.3%; right: 8.3%; top: 36%; height: 30%; display: flex;
+  align-items: flex-end; gap: 2.2%; border-bottom: .12em solid #3a3a3a; }
+.wr-mo { justify-content: center; }
+.wr-mo div { flex: 1; max-width: 3.4em; position: relative; height: 0; background: #efe9df;
+  transition: height .9s cubic-bezier(.2,.8,.2,1); }
+.wr-mo div.top { background: #2ed670; }
+.wr-mo div.z { background: #2c2c2c; }
+.wr-mo span { position: absolute; left: 50%; bottom: -1.75em; transform: translateX(-50%);
+  color: #9a958c; font-size: .95em; }
+.wr-mo em { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -.35em);
+  font-style: normal; font-size: .72em; color: #2ed670; white-space: nowrap; }
+.wr-ln { position: absolute; left: 8.3%; right: 8.3%; font-size: 1.12em; color: #f1ece3; }
+.wr-ln b { color: #2ed670; font-weight: 700; }
+.wr-in { animation: wrin .55s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes wrin { from { opacity: 0; transform: translateY(.5em); } }
+/* controls under the story */
+.wr-ctl { position: relative; display: flex; align-items: center; justify-content: center; }
+.wr-x { position: absolute; left: 0; width: 54px; height: 54px; border-radius: 50%; border: 0;
+  background: #262626; color: #eee; font-size: 26px; line-height: 1; cursor: pointer; }
+.wr-x:hover { background: #333; }
+.wr-dots { display: flex; gap: 9px; align-items: center; }
+.wr-dots i { width: 7px; height: 7px; border-radius: 50%; background: #555; transition: .2s; }
+.wr-dots i.on { width: 9px; height: 9px; background: #fff; }
+.wr-dots i.sm { width: 4px; height: 4px; }
+.wr-hint { position: absolute; right: 0; color: #6c6c6c; font: 11px var(--sans);
+  letter-spacing: .08em; }
+@media (prefers-reduced-motion: reduce) {
+  .wr-c, .wr-t, .wr-in, .wr-bar i, .wr-mo div { animation: none !important;
+  transition: none !important; }
+  .wr-c { opacity: 1; transform: none; }
+}
+
 .lb-mhead h2 { margin: 0; font: 600 26px "Chakra Petch", var(--sans); color: var(--ink); }
 .lb-mhead p { margin: 6px 0 0; color: var(--muted); font: 13px var(--sans); }
 .lb-mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -3039,6 +3166,7 @@ button.jm-box:hover { border-color: var(--red); }
           </button>
           <p class="po-msg" id="po-msg" role="status"></p>
         </form>
+        <div id="po-wrap"></div>
         <div class="po-list" id="po-list"></div>
       </div>
     </section>
@@ -5871,6 +5999,9 @@ button.jm-box:hover { border-color: var(--red); }
     var ok = PO.list.filter(function (p) { return p.status === 'approved'; });
     var sum = ok.reduce(function (n, p) { return n + p.amount; }, 0);
     $('po-total').textContent = ok.length ? money(sum) + ' verified' : '';
+    var wrap = $('po-wrap'); clear(wrap);
+    wrButtons(wrap, ok, { name: ME.user.name,
+      handle: ME.user.username ? '@' + ME.user.username : '@' + ME.user.name });
     if (!PO.list.length) {
       host.appendChild(el('p', 'po-empty', 'Your submitted payouts will show here.'));
       return;
@@ -6232,7 +6363,382 @@ button.jm-box:hover { border-color: var(--red); }
         host.appendChild(sec);
       });
       if (!order.length) host.appendChild(el('p', 'pmuted', 'No certificates to show.'));
+      var hd = $('lb-msub').parentNode, old = hd.querySelector('.wr-row');
+      if (old) hd.removeChild(old);
+      wrButtons(hd, d.list || [], { name: r.name, handle: '@' + r.name });
     });
+  }
+
+  // ======================================================================
+  // payouts Wrapped: one member's verified payouts for one year, as a story
+  // ======================================================================
+  // Cover, the year month by month, one slide per prop firm (in the order the
+  // firms first paid), then everything together. Only approved payouts, so
+  // "all verified" holds. Opened from a member's leaderboard card or your own
+  // profile; certificates load the same way as everywhere else.
+  var WR = null, WR_IMG = {}, WR_Q = [], WR_BUSY = 0;
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct',
+    'Nov', 'Dec'];
+  function wrYears(list) {
+    var ys = {};
+    (list || []).forEach(function (p) {
+      if (p && (!p.status || p.status === 'approved') && /^\d{4}-/.test(p.date || '')) {
+        ys[p.date.slice(0, 4)] = true;
+      }
+    });
+    return Object.keys(ys).sort().reverse();
+  }
+  var LIFE = 'all', WR_BRAND = '@mulanofx';
+  // "2026 Wrapped" buttons for each year with verified payouts
+  function wrButtons(host, list, who) {
+    var ys = wrYears(list);
+    if (!host || !ys.length) return;
+    var row = el('div', 'wr-row');
+    var life = el('button', 'wr-btn', 'Lifetime Wrapped'); life.type = 'button';
+    life.addEventListener('click', function () { wrOpen(who, list, LIFE); });
+    row.appendChild(life);
+    ys.forEach(function (y) {
+      var b = el('button', 'wr-btn', y + ' Wrapped'); b.type = 'button';
+      b.addEventListener('click', function () { wrOpen(who, list, y); });
+      row.appendChild(b);
+    });
+    host.appendChild(row);
+  }
+  function wrImg(id, k, cb) {
+    var key = id + ':' + k;
+    if (WR_IMG[key]) { cb(WR_IMG[key]); return; }
+    WR_Q.push({ id: id, k: k, key: key, cb: cb }); wrPump();
+  }
+  function wrPump() {
+    while (WR_BUSY < 4 && WR_Q.length) {
+      (function (j) {
+        if (WR_IMG[j.key]) { j.cb(WR_IMG[j.key]); return; }
+        WR_BUSY++;
+        api('POST', '/api/payouts', { action: 'img', id: j.id, n: j.k }, function (st, d) {
+          WR_BUSY--;
+          if (st === 200 && d.image) { WR_IMG[j.key] = d.image; j.cb(d.image); }
+          wrPump();
+        });
+      })(WR_Q.shift());
+    }
+  }
+  function wrMoney(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
+  function wrPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function wrOpen(who, list, year) {
+    var all = (list || []).filter(function (p) {
+      return p && (!p.status || p.status === 'approved') &&
+        /^\d{4}-\d{2}-\d{2}$/.test(p.date || '');
+    }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var yr = year === LIFE ? all : all.filter(function (p) {
+      return p.date.slice(0, 4) === year;
+    });
+    if (!yr.length) return;
+    var firms = [], byName = {}, certs = [], total = 0, big = yr[0];
+    yr.forEach(function (p) { if (p.amount > big.amount) big = p; });
+    yr.forEach(function (p) {
+      var f = byName[p.firm];
+      if (!f) {
+        f = byName[p.firm] = { name: p.firm, total: 0, pays: 0, certs: [] };
+        firms.push(f);
+      }
+      f.total += p.amount; f.pays++; total += p.amount;
+      for (var k = 0; k < (p.n || 1); k++) {
+        var c = { id: p.id, k: k, firm: p.firm, date: p.date,
+          amt: p.parts && p.parts[k] !== undefined ? p.parts[k] : p.amount };
+        if (p === yr[0] && k === 0) c.tag = p === all[0] ? 'my first ever payout' :
+          'first of ' + year;
+        if (year === LIFE && p === big && k === 0 && p !== yr[0]) {
+          c.tag = 'my biggest payout';
+        }
+        f.certs.push(c); certs.push(c);
+      }
+    });
+    var slides = ['cover', 'months'];
+    firms.forEach(function (f, i) { slides.push({ firm: f, i: i }); });
+    slides.push('total');
+    wrClose();
+    WR = { who: who, year: year, life: year === LIFE, yr: yr, firms: firms, certs: certs,
+      total: total,
+      slides: slides, at: 0 };
+    var o = el('div', 'wr'); o.setAttribute('data-lvr', '1');
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.setAttribute('aria-label', (who.name || 'Member') + ' ' +
+      (year === LIFE ? 'lifetime' : year) +
+      ' payouts wrapped');
+    var card = el('div', 'wr-card'); o.appendChild(card);
+    var ctl = el('div', 'wr-ctl');
+    var x = el('button', 'wr-x', '\u00d7'); x.type = 'button';
+    x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', wrClose);
+    var dots = el('div', 'wr-dots'); dots.setAttribute('aria-hidden', 'true');
+    ctl.appendChild(x); ctl.appendChild(dots);
+    ctl.appendChild(el('span', 'wr-hint', '\u2190  \u2192'));
+    o.appendChild(ctl);
+    document.body.appendChild(o);
+    WR.o = o; WR.card = card; WR.dots = dots; WR.ctl = ctl;
+    // tap the left third to go back, anywhere else to go on; swipe on touch
+    card.addEventListener('click', function (e) {
+      var r = card.getBoundingClientRect();
+      wrGo(e.clientX - r.left < r.width / 3 ? -1 : 1);
+    });
+    var tx = null;
+    card.addEventListener('touchstart', function (e) { tx = e.touches[0].clientX; },
+      { passive: true });
+    card.addEventListener('touchend', function (e) {
+      if (tx === null) return;
+      var dx = e.changedTouches[0].clientX - tx; tx = null;
+      if (Math.abs(dx) > 40) { e.preventDefault(); wrGo(dx < 0 ? 1 : -1); }
+    });
+    o.addEventListener('click', function (e) { if (e.target === o) wrClose(); });
+    WR.key = function (e) {
+      if (!WR || document.querySelector('.jgl')) return;
+      if (e.key === 'Escape') { e.preventDefault(); wrClose(); }
+      else if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); wrGo(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); wrGo(-1); }
+    };
+    document.addEventListener('keydown', WR.key, true);
+    WR.size = function () { wrSize(); wrDraw(true); };
+    window.addEventListener('resize', WR.size);
+    certs.forEach(function (c) { wrImg(c.id, c.k, function () {}); });   // start loading
+    wrSize(); wrDraw();
+  }
+  function wrClose() {
+    if (!WR) return;
+    document.removeEventListener('keydown', WR.key, true);
+    window.removeEventListener('resize', WR.size);
+    if (WR.o && WR.o.parentNode) WR.o.parentNode.removeChild(WR.o);
+    WR = null; WR_Q = [];
+  }
+  // a phone-story card (9:16) as large as the window allows; 1em scales with it
+  function wrSize() {
+    var h = Math.min(window.innerHeight - 110, 1060), w = Math.round(h * 9 / 16);
+    if (w > window.innerWidth - 40) { w = window.innerWidth - 40; h = Math.round(w * 16 / 9); }
+    WR.w = w; WR.h = h;
+    WR.card.style.width = w + 'px'; WR.card.style.height = h + 'px';
+    WR.card.style.fontSize = (w * 0.031).toFixed(2) + 'px';
+    WR.ctl.style.width = w + 'px';
+  }
+  function wrGo(d) {
+    if (!WR) return;
+    var n = WR.at + d;
+    if (n < 0) return;
+    if (n >= WR.slides.length) { wrClose(); return; }
+    WR.at = n; wrDraw();
+  }
+  function wrDraw(still) {
+    var card = WR.card, sl = WR.slides[WR.at], n = WR.slides.length;
+    clear(card);
+    card.appendChild(el('span', 'wr-n', (WR.at + 1) + ' / ' + n));
+    var s = el('div', 'wr-s'); card.appendChild(s);
+    if (sl === 'cover') wrCover(s);
+    else if (sl === 'months') wrMonths(s);
+    else if (sl === 'total') wrTotal(s);
+    else wrFirm(s, sl.firm, sl.i);
+    if (still) {
+      var moving = card.querySelectorAll('.wr-c, .wr-t, .wr-in');
+      for (var i = 0; i < moving.length; i++) moving[i].style.animation = 'none';
+    }
+    // dots: up to seven, the outer ones small when there are more
+    clear(WR.dots);
+    var from = Math.max(0, Math.min(WR.at - 3, n - 7)), to = Math.min(n, from + 7);
+    for (var k = from; k < to; k++) {
+      var dot = el('i', k === WR.at ? 'on' : '');
+      if ((k === from && from > 0) || (k === to - 1 && to < n)) dot.className += ' sm';
+      WR.dots.appendChild(dot);
+    }
+  }
+  function wrFoot(s, share) {
+    if (share !== undefined) {
+      var pct = Math.round(share * 100);
+      s.appendChild(el('div', 'wr-of wr-in', (pct >= 1 ? pct + '% of my ' : 'part of my ') +
+        wrMoney(WR.total) + (WR.life ? '' : ' ' + WR.year) + ' total'));
+      var bar = el('div', 'wr-bar'), fill = el('i'); bar.appendChild(fill); s.appendChild(bar);
+      setTimeout(function () { fill.style.width = Math.max(1, share * 100) + '%'; }, 30);
+    }
+    var ft = el('div', 'wr-ft');
+    ft.appendChild(el('span', null, WR_BRAND));
+    ft.appendChild(el('b', null, 'all verified.'));
+    s.appendChild(ft);
+  }
+  // a big heading never wider than the card
+  function wrFit(h) {
+    setTimeout(function () {
+      var room = h.parentNode ? h.parentNode.clientWidth * 0.86 : 0, fs = 4.25;
+      while (room && h.scrollWidth > room && fs > 1.6) { fs -= 0.15; h.style.fontSize = fs + 'em'; }
+    }, 0);
+  }
+  // count up to a number
+  function wrCount(node, to, prefix) {
+    var t0 = null, dur = 1100;
+    function step(t) {
+      if (!node.parentNode) return;
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      node.textContent = prefix + wrMoney(to * e);
+      if (k < 1) requestAnimationFrame(step);
+    }
+    node.textContent = prefix + wrMoney(0);
+    requestAnimationFrame(step);
+  }
+  // certificates laid out to fill the box: bigger when there are few
+  function wrCerts(box, list, opts) {
+    opts = opts || {};
+    var W = box.clientWidth || WR.w * 0.88, H = box.clientHeight || WR.h * 0.358;
+    var gap = WR.w * 0.012, ar = opts.ar || 1.33, best = null, cap = opts.cap || 30;
+    var shown = list.slice(0, cap), N = shown.length;
+    for (var cols = 1; cols <= Math.max(1, N); cols++) {
+      var rows = Math.ceil(N / cols);
+      var cw = (W - gap * (cols - 1)) / cols, ch = cw / ar;
+      if (rows * ch + gap * (rows - 1) > H) { ch = (H - gap * (rows - 1)) / rows; cw = ch * ar; }
+      if (!best || cw > best.cw) best = { cw: cw, ch: ch };
+    }
+    box.style.setProperty('--wg', gap + 'px');
+    shown.forEach(function (c, i) {
+      var f = el('figure', 'wr-c');
+      f.style.setProperty('--ww', best.cw + 'px'); f.style.setProperty('--wh', best.ch + 'px');
+      f.style.setProperty('--wrot', ((i * 37) % 11 - 5) + 'deg');
+      var im = el('img'); im.alt = c.firm + ' certificate, ' + wrMoney(c.amt); im.draggable = false;
+      f.appendChild(im);
+      if (c.tag) f.appendChild(el('span', 'wr-tag', c.tag));
+      if (i === shown.length - 1 && list.length > N) {
+        f.appendChild(el('span', 'wr-more', '+' + (list.length - N) + ' more'));
+      }
+      wrImg(c.id, c.k, function (src) { im.src = src; });
+      // match the boxes to the certificates' own shape once the first one is in
+      im.addEventListener('load', function () {
+        var r = im.naturalWidth / im.naturalHeight;
+        if (!r) return;
+        if (i === 0 && !opts.ar && box.parentNode && Math.abs(r - ar) > 0.25) {
+          opts.ar = r; clear(box); wrCerts(box, list, opts); return;
+        }
+        // every certificate whole, at its own shape: same height, own width
+        f.style.setProperty('--ww', Math.min(best.ch * r, box.clientWidth || W) + 'px');
+        f.style.setProperty('--wh', Math.min(best.ch, (box.clientWidth || W) / r) + 'px');
+      });
+      // open every certificate on this slide full size
+      f.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var srcs = [], caps = [];
+        list.forEach(function (x) {
+          var u = WR_IMG[x.id + ':' + x.k];
+          if (!u) return;
+          srcs.push(u);
+          caps.push(x.firm + '  \u00b7  ' + wrMoney(x.amt) + '  \u00b7  ' + x.date);
+        });
+        if (im.src) jGallery(im.src, srcs, { caps: caps });
+      });
+      box.appendChild(f);
+      setTimeout(function () { f.className += ' in'; }, 80 + i * Math.max(18, 260 / N));
+    });
+  }
+  function wrFirm(s, f, i) {
+    var nf = WR.firms.length;
+    s.appendChild(el('div', 'wr-k wr-in', 'prop firm ' + pad2(i + 1) + '/' + pad2(nf)));
+    var h = el('h2', 'wr-h wr-in', f.name); s.appendChild(h); wrFit(h);
+    var a = el('p', 'wr-amt'); s.appendChild(a); wrCount(a, f.total, '+');
+    s.appendChild(el('div', 'wr-st wr-in', wrPlural(f.pays, 'payout', 'payouts') + '  \u2022  ' +
+      wrPlural(f.certs.length, 'certificate', 'certificates')));
+    var g = el('div', 'wr-grid'); s.appendChild(g);
+    setTimeout(function () { if (g.parentNode) wrCerts(g, f.certs); }, 0);
+    wrFoot(s, WR.total ? f.total / WR.total : 0);
+  }
+  function wrMonths(s) {
+    var by = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], big = WR.yr[0], labels = MONTHS;
+    var y0 = +WR.yr[0].date.slice(0, 4);
+    if (WR.life) {
+      var y1 = Math.max(+WR.yr[WR.yr.length - 1].date.slice(0, 4), new Date().getFullYear());
+      by = []; labels = [];
+      for (var y = y0; y <= y1; y++) { by.push(0); labels.push(String(y)); }
+    }
+    WR.yr.forEach(function (p) {
+      if (WR.life) by[+p.date.slice(0, 4) - y0] += p.amount;
+      else by[+p.date.slice(5, 7) - 1] += p.amount;
+      if (p.amount > big.amount) big = p;
+    });
+    var max = Math.max.apply(null, by), top = by.indexOf(max);
+    s.appendChild(el('div', 'wr-k wr-in', WR.life ? 'year by year' : 'the year, month by month'));
+    var h = el('h2', 'wr-h wr-in', WR.life ? 'ALL TIME' : 'MY ' + WR.year); s.appendChild(h);
+    var a = el('p', 'wr-amt'); s.appendChild(a); wrCount(a, WR.total, '+');
+    s.appendChild(el('div', 'wr-st wr-in', wrPlural(WR.yr.length, 'payout', 'payouts') +
+      '  \u2022  ' + wrPlural(WR.certs.length, 'certificate', 'certificates')));
+    var mo = el('div', 'wr-mo'); s.appendChild(mo);
+    by.forEach(function (v, i) {
+      var b = el('div', v ? (i === top ? 'top' : '') : 'z');
+      b.appendChild(el('span', null, WR.life ? "'" + labels[i].slice(2) : labels[i].charAt(0)));
+      if (i === top && v) b.appendChild(el('em', null, wrMoney(v)));
+      mo.appendChild(b);
+      setTimeout(function () {
+        b.style.height = (v ? Math.max(3, v / max * 100) : 1.5) + '%';
+      }, 60 + i * 45);
+    });
+    var l1 = el('div', 'wr-ln wr-in'); l1.style.top = '72.2%';
+    l1.appendChild(document.createTextNode(WR.life ? 'best year: ' + labels[top] + '  ' :
+      'best month: ' + labels[top].toLowerCase() + '  '));
+    l1.appendChild(el('b', null, wrMoney(max)));
+    var l2 = el('div', 'wr-ln wr-in'); l2.style.top = '75.6%';
+    l2.appendChild(document.createTextNode('biggest payout: '));
+    l2.appendChild(el('b', null, wrMoney(big.amount)));
+    l2.appendChild(document.createTextNode('  ' + big.firm.toLowerCase()));
+    s.appendChild(l1); s.appendChild(l2);
+    wrFoot(s);
+  }
+  // the cut-out number: every character on its own scrap of paper
+  function wrRansom(text, maxW) {
+    var row = el('div', 'wr-ran');
+    var chars = text.split(''), wide = chars.filter(function (c) { return c !== ','; }).length;
+    var tw = Math.min(WR.w * 0.118, maxW / (wide + 0.55 * (chars.length - wide)) - 2);
+    var looks = ['g', 'c', 'k', 'c', 'g', 'c', 'k', 'c', 'g', 'k'];
+    var j = 0;
+    chars.forEach(function (ch, i) {
+      var t = el('span', 'wr-t ' + (ch === ',' ? 'r' : looks[j++ % looks.length]), ch);
+      t.style.setProperty('--tw', tw + 'px'); t.style.setProperty('--th', tw * 1.6 + 'px');
+      t.style.setProperty('--tf', tw * 0.98 + 'px');
+      t.style.setProperty('--tr', ((i * 53) % 9 - 4) * 0.8 + 'deg');
+      t.style.setProperty('--ty', ((i * 31) % 7 - 3) * 0.02 * tw + 'px');
+      t.style.animationDelay = (0.25 + i * 0.07) + 's';
+      row.appendChild(t);
+    });
+    return row;
+  }
+  function wrCollage(s) {
+    var bg = el('div', 'wr-bg'); bg.setAttribute('aria-hidden', 'true');
+    var list = WR.certs.slice();
+    while (list.length && list.length < 30) list = list.concat(WR.certs);
+    list.slice(0, 40).forEach(function (c) {
+      var im = el('img'); im.alt = ''; im.draggable = false; bg.appendChild(im);
+      wrImg(c.id, c.k, function (src) { im.src = src; });
+    });
+    s.appendChild(bg);
+  }
+  function wrCover(s) {
+    wrCollage(s);
+    var m = el('div', 'wr-mid');
+    var since = WR.yr[0].date.slice(0, 4);
+    if (WR.who.handle) {
+      var me = el('span', 'wr-box g wr-in', WR.who.handle); me.style.fontSize = '1.2em';
+      me.style.marginBottom = '.6em'; m.appendChild(me);
+    }
+    m.appendChild(el('span', 'wr-box wr-in', WR.life ? 'my payouts since' :
+      'my ' + WR.year + ' in payouts'));
+    m.appendChild(wrRansom(WR.life ? since : WR.year, WR.w * 0.62));
+    m.appendChild(el('span', 'wr-box g wr-in', 'wrapped.'));
+    var sw = el('span', 'wr-box g wr-in', 'tap for every certificate');
+    sw.style.marginTop = '1.4em'; sw.style.fontSize = '1.2em'; m.appendChild(sw);
+    s.appendChild(m);
+    wrFoot(s);
+  }
+  function wrTotal(s) {
+    wrCollage(s);
+    var m = el('div', 'wr-mid');
+    m.appendChild(el('span', 'wr-box wr-in', WR.life ? 'everything i\u2019ve been paid...' :
+      'everything i got paid in ' + WR.year + '...'));
+    m.appendChild(wrRansom(wrMoney(WR.total), WR.w * 0.86));
+    m.appendChild(el('span', 'wr-box wr-in', wrPlural(WR.yr.length, 'payout', 'payouts') + '. ' +
+      wrPlural(WR.firms.length, 'prop firm', 'prop firms') + '.'));
+    m.appendChild(el('span', 'wr-box g wr-in', WR.life ? 'and counting.' :
+      'see you in ' + (Number(WR.year) + 1) + '.'));
+    s.appendChild(m);
+    wrFoot(s);
   }
 
   // ---------- admin: review queue ----------
